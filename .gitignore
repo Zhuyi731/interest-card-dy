@@ -1,0 +1,31 @@
+# 依赖与构建产物
+node_modules/
+dist/
+dist-web/
+dist-tt/
+deploy_versions/
+.turbo/
+.swc/
+.pnpm-store/
+.temp/
+.rn_temp/
+.home/
+.vibecoding/
+opencard/.cache-inputs/
+
+# 环境变量与本地凭据
+.env
+.env.*
+
+# interest-card-cli 本地状态、预览二维码、截图（含会话信息）
+.dycard/
+
+# CLI 安装的平台 skill 副本（随 CLI 版本生成，不是项目代码）
+.agents/
+.claude/
+
+# 临时文件
+.tmp/
+upload-assets/
+*.log
+.DS_Store

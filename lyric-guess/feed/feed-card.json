@@ -1,0 +1,25 @@
+{
+  "AppID": "tt7a1f0ca2e46eff8f01",
+  "CardAppID": "tt5a192ca4c468df8722",
+  "PlanName": "信息流推荐 - 逐字猜歌名投放计划",
+  "TemplateType": 5,
+  "TemplateStyleType": 6,
+  "DataFetchMode": "dynamic",
+  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7717167146234170163_ext/imagex-q75/c00a79ce531c.png",
+  "BgMusicUrl": "https://lf-aihub.douyinvod.com/obj/developer/card_7717167146234170163_ext/52b584cfd25a.mp3",
+  "Button": "全屏猜歌",
+  "RecommendReasonPrefix": "逐字猜出",
+  "RecommendReasonSuffix": "隐藏歌名",
+  "PrimaryColor": "#2c0424",
+  "ContentInfoList": [
+    {
+      "PageIndex": "pages/index/index",
+      "PageURL": "https://m.zjbyte.net/share/douyin/?token=OUE2MDg4OTVDOEFENzZqdmNzdWxt&share_channel=copy"
+    }
+  ],
+  "BgmConfig": {
+    "auto_play": true,
+    "landing_behavior": "pause",
+    "bgm_ducking_volume": 0.2
+  }
+}

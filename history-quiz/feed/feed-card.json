@@ -1,0 +1,25 @@
+{
+  "AppID": "ttabdddd6035adbd8401",
+  "CardAppID": "tt8bc7fd7a15b79da022",
+  "PlanName": "信息流推荐 - 历史常识小考投放计划",
+  "TemplateType": 5,
+  "TemplateStyleType": 6,
+  "DataFetchMode": "dynamic",
+  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7716474438162025243_ext/imagex-q75/ec7563bc3068.png",
+  "BgMusicUrl": "https://lf-aihub.douyinvod.com/obj/developer/card_7716474438162025243_ext/103a571d33e8.mp3",
+  "Button": "进入考场",
+  "RecommendReasonPrefix": "十题测测",
+  "RecommendReasonSuffix": "历史常识",
+  "PrimaryColor": "#2c2a25",
+  "ContentInfoList": [
+    {
+      "PageIndex": "pages/index/index",
+      "PageURL": "https://m.zjbyte.net/share/douyin/?token=QUY0RkMyQzQxRjcwNzZqdmJtdHNp&share_channel=copy"
+    }
+  ],
+  "BgmConfig": {
+    "auto_play": true,
+    "landing_behavior": "pause",
+    "bgm_ducking_volume": 0.2
+  }
+}

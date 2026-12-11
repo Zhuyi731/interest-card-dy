@@ -1,0 +1,565 @@
+.widget-root {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 3.2vh 4.3vw;
+  background: var(--widget-bg);
+  border: 1px solid var(--widget-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.widget-header,
+.widget-footer {
+  display: flex;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
+}
+
+.widget-header {
+  flex-direction: column;
+  width: 100%;
+  margin-bottom: 3.7vh;
+}
+
+.widget-body {
+  box-sizing: border-box;
+  display: flex;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+.widget-footer {
+  box-sizing: border-box;
+  flex-direction: column;
+  width: 100%;
+  padding-top: 3.7vh;
+}
+
+.widget-footer .widget-primary-cta {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 10vh;
+  height: 10vh;
+  padding: 0 4.3vw;
+  background: var(--cta-bg, var(--text-primary));
+  border-radius: var(--radius-xl);
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: 10vh;
+}
+
+.widget-primary-cta .widget-primary-cta-text {
+  color: var(--cta-fg, var(--text-inverse));
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+}
+
+.widget-adaptive {
+  display: flex;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+
+.widget-state-message {
+  color: var(--text-secondary);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* ===== 历史常识小考：业务配方 ===== */
+
+.widget-footer .quiz-cta {
+  background: var(--gold);
+}
+
+.widget-primary-cta .quiz-cta-text {
+  color: var(--paper-ink);
+  font-weight: 600;
+}
+
+/* 禁用态：不整体降 opacity，改底色与字色；选择器权重不低于模板、顺序在后 */
+.widget-footer .quiz-cta-disabled {
+  background: rgba(224, 181, 90, 0.35);
+}
+
+.widget-primary-cta .quiz-cta-text-disabled {
+  color: #E6D9B0;
+}
+
+/* 状态（加载 / 失败） */
+.state-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.6vh;
+  padding: 0.8vh 4vw;
+  border-radius: 999px;
+  background: var(--gold);
+  flex-shrink: 0;
+}
+
+.state-retry-text {
+  color: var(--paper-ink);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+/* 印章 */
+.seal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--cinnabar);
+  border-radius: 6px;
+  transform: rotate(-12deg);
+  flex-shrink: 0;
+}
+
+.seal-cover {
+  width: 128px;
+  height: 128px;
+  border: 2px solid #8e1f17;
+  border-radius: 8px 5px 9px 4px;
+  background: #b8261e;
+  box-shadow: 0 8px 22px rgba(184, 38, 30, 0.4);
+  transform: rotate(-6deg);
+  margin-bottom: 2.4vh;
+}
+
+.seal-cover-text {
+  color: #f3e6c8;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 80px;
+  line-height: 96px;
+  font-weight: 900;
+}
+
+.seal-mark {
+  position: absolute;
+  top: -4px;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  border: 2.5px solid var(--cinnabar);
+  background: transparent;
+}
+
+.seal-mark-text {
+  color: var(--cinnabar);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 900;
+}
+
+.seal-enter {
+  animation: seal-drop 0.2s ease-out;
+}
+
+@keyframes seal-drop {
+  from {
+    opacity: 0;
+    transform: scale(1.6) rotate(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-12deg);
+  }
+}
+
+/* 墨迹 */
+.ink-strike {
+  position: absolute;
+  left: 2.4vw;
+  right: 2.4vw;
+  top: 50%;
+  margin-top: 2px;
+  height: 8px;
+  opacity: 0.7;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(30, 22, 16, 0) 0%, rgba(30, 22, 16, 0.9) 8%, rgba(30, 22, 16, 0.85) 88%, rgba(30, 22, 16, 0) 100%);
+  transform: rotate(-3deg);
+  transform-origin: left center;
+}
+
+.ink-enter {
+  animation: ink-draw 0.25s ease-out;
+}
+
+@keyframes ink-draw {
+  from {
+    transform: rotate(-3deg) scaleX(0);
+  }
+  to {
+    transform: rotate(-3deg) scaleX(1);
+  }
+}
+
+/* 封面 */
+.cover-subtitle {
+  color: #E0B55A;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.cover-rule {
+  color: #D8CDB4;
+  font-size: 14px;
+  line-height: 20px;
+  margin-top: 0.8vh;
+  flex-shrink: 0;
+}
+
+/* 答题 */
+.quiz-header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.6vh;
+}
+
+.quiz-progress {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  flex-shrink: 0;
+}
+
+.quiz-tally {
+  color: var(--gold);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.quiz-body {
+  justify-content: flex-start;
+}
+
+.quiz-stem {
+  color: var(--text-primary);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  flex-shrink: 0;
+  margin-bottom: 0.6vh;
+}
+
+.quiz-option-row {
+  display: flex;
+  flex-direction: row;
+  gap: 2.4vw;
+  margin-top: 1.2vh;
+  flex-shrink: 0;
+}
+
+.quiz-option {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  box-sizing: border-box;
+  height: 11vh;
+  padding: 0 2.4vw;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 2px 0 #C9B88E, 0 6px 12px rgba(0, 0, 0, 0.35);
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  min-width: 0;
+  transition: opacity 0.2s ease;
+}
+
+.quiz-option-correct {
+  border: 2px solid var(--cinnabar);
+}
+
+.quiz-option-wrong {
+  background: #b5a88e;
+}
+
+.quiz-option-dim {
+  opacity: 0.55;
+}
+
+.quiz-option-key {
+  color: var(--cinnabar);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  margin-right: 1.6vw;
+  flex-shrink: 0;
+}
+
+.quiz-option-text {
+  color: var(--paper-ink);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.quiz-feedback {
+  display: flex;
+  flex-direction: column;
+  margin-top: 1.6vh;
+  flex-shrink: 0;
+}
+
+.quiz-feedback-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.is-correct {
+  color: var(--gold);
+}
+
+.is-wrong {
+  color: var(--wrong);
+}
+
+.quiz-feedback-text {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  margin-top: 0.4vh;
+  flex-shrink: 0;
+}
+
+/* 揭榜 */
+.bang {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  border: 2px solid #b8903f;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #3a2a14, #1e160c);
+  box-shadow: 0 0 24px rgba(224, 181, 90, 0.18);
+  transform-origin: center top;
+  flex-shrink: 0;
+}
+
+.bang-enter {
+  animation: bang-unroll 0.6s ease-out;
+}
+
+@keyframes bang-unroll {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.bang-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  background: #8e1f17;
+  border-radius: 5px 5px 0 0;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
+}
+
+.bang-head-text {
+  color: #b8903f;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+.bang-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 1.2vh 4vw 1.6vh;
+  flex-shrink: 0;
+}
+
+.bang-title {
+  color: #b8903f;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 56px;
+  line-height: 64px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.title-enter {
+  animation: title-fade 1.2s ease-out;
+}
+
+@keyframes title-fade {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.bang-score {
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 22px;
+  margin-top: 0.4vh;
+  flex-shrink: 0;
+}
+
+.bang-cells {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 1vh;
+  flex-shrink: 0;
+}
+
+.bang-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(184, 144, 63, 0.5);
+  border-radius: 3px;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
+}
+
+.bang-cell-hit {
+  background: #b8261e;
+  border-color: #b8261e;
+}
+
+.bang-cell-text {
+  color: #f3e6c8;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+}
+
+.rank-text {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  margin-top: 1.4vh;
+  flex-shrink: 0;
+}
+
+.rank-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.8vh;
+  padding: 0.8vh 3.2vw;
+  border: 1px solid var(--line-primary);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.rank-retry-text {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.result-footer {
+  flex-direction: row;
+  gap: 2.4vw;
+}
+
+.result-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 10vh;
+  border-radius: var(--radius-xl);
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.result-action-primary {
+  background: var(--gold);
+}
+
+.result-action-disabled {
+  background: rgba(224, 181, 90, 0.35);
+}
+
+.result-action-secondary {
+  background: var(--bg-primary);
+  border: 1px solid var(--line-primary);
+}
+
+.result-action-text-primary {
+  color: var(--paper-ink);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.result-action-text-disabled {
+  color: #E6D9B0;
+}
+
+.result-action-text-secondary {
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
