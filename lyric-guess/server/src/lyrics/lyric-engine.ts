@@ -2,7 +2,7 @@
 
 export type Mode = 'daily' | 'random';
 export type Status = 'playing' | 'solved' | 'given_up';
-export type ActionType = 'guess' | 'hint';
+export type ActionType = 'guess' | 'hint' | 'answer';
 
 /** 歌手性别（乐队、组合按主唱算）。 */
 export type SongGender = '男' | '女';
@@ -50,6 +50,8 @@ export interface SongFacet {
 export interface Action {
   type: ActionType;
   chars: string[];
+  /** 答题只保存位置正确的数量，不保存玩家拼出的字串。 */
+  matched?: number;
 }
 
 export interface GameState {
@@ -82,6 +84,7 @@ export interface BoardLine {
 }
 
 export interface LastGuess {
+  hint?: true;
   hits: { ch: string; count: number }[];
   misses: string[];
 }
@@ -97,6 +100,12 @@ export interface BoardView {
   sessionId: string | null;
   /** 遮挡格 k 的散列种子，见 cellKey。 */
   keySeed: string;
+  /** 局内固定顺序。提交字盘标识和从 0 起的序号，不收玩家文本。 */
+  choices: string[];
+  answerChoices: string[];
+  answerCount: number;
+  lastMatch: number | null;
+  choiceSetId: string;
   mode: Mode;
   dateLabel: string;
   status: Status;
@@ -123,6 +132,7 @@ export interface BoardMeta {
 export const MAX_GUESS_CHARS = 1;
 export const GUESS_REPEAT_MESSAGE = '这个字猜过了';
 export const HINTS_PER_GAME = 3;
+const ANSWER_KEYS = 16;
 export const INITIAL_REVEAL_MIN = 2;
 export const INITIAL_REVEAL_MAX = 6;
 export const RANK_MIN_SAMPLE = 30;
@@ -160,7 +170,7 @@ export class GameOverError extends Error {
   }
 }
 
-/** 汉字（含扩展区与兼容区）、拉丁字母、数字可遮。卡面 guess-input.ts 用同一套区间。 */
+/** 汉字（含扩展区与兼容区）、拉丁字母、数字可遮。 */
 export function isMaskable(ch: string): boolean {
   if (Array.from(ch).length !== 1) return false;
   const code = ch.codePointAt(0) ?? 0;
@@ -176,7 +186,7 @@ export function isMaskable(ch: string): boolean {
   );
 }
 
-/** 全角数字和字母转半角。卡面 guess-input.ts 用同一套区间。 */
+/** 全角数字和字母转半角。 */
 export function toHalfWidth(text: string): string {
   return text.replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (ch) => String.fromCodePoint((ch.codePointAt(0) ?? 0) - 0xfee0));
 }
@@ -218,10 +228,9 @@ function lyricCounts(song: ParsedSong): Map<string, number> {
   return counts;
 }
 
-/** 歌名、歌手、歌词中各字的出现次数。 */
-function songCounts(song: ParsedSong): Map<string, number> {
+/** 找线索只看歌词和歌手。歌名的字不参与命中次数。 */
+function clueCounts(song: ParsedSong): Map<string, number> {
   const counts = new Map<string, number>();
-  countInto(counts, song.title);
   countInto(counts, song.artist);
   for (const line of song.lines) countInto(counts, line);
   return counts;
@@ -272,6 +281,7 @@ export function validateSongs(songs: readonly Song[]): string[] {
       if (maskableSet(cleanText(text)).size === 0) errors.push(`${label}：${name}至少要有 1 个可遮字符`);
     };
     checkName('歌名', title);
+    if (maskableSet(cleanText(title)).size > ANSWER_KEYS) errors.push(`${label}：歌名不能超过 ${ANSWER_KEYS} 个不同字`);
     checkName('歌手', artist);
     if (typeof song.lyrics !== 'string') {
       errors.push(`${label}：缺少歌词`);
@@ -343,6 +353,79 @@ export function pickInitialChars(song: ParsedSong, random: () => number): string
     picked.push(...rest.slice(0, k - picked.length));
   }
   return picked;
+}
+
+const CHOICE_COUNT = 40;
+const DECOY_COUNT = 10;
+const DECOYS = [...maskableSet(
+  '风花雪月星空云海雨天夜晨光梦心爱你我他她的了和在到是有等过要去来走留听说看想念笑哭见忘记' +
+  '时分秒年春夏秋冬冷热远近人间城山河湖岸森林树叶草原路灯门窗船桥钟声歌舞蓝红白黑金色阳明暗' +
+  '东南西北左右前后上下东西一二三千万百长短多少永别好慢快微小真情意愿回家身边手眼泪温柔拥抱',
+)];
+
+/** 每日首猜时 sessionId 会从空值变成 UUID，故每日的字盘只依赖日期和题目。 */
+function buildChoices(state: GameState, meta: BoardMeta): Pick<BoardView, 'choices' | 'answerChoices' | 'choiceSetId'> {
+  const { song, initialChars } = state;
+  const round = meta.mode === 'daily' ? meta.dateKey : meta.sessionId;
+  const seed = `${meta.mode}:${round}:${song.id}`;
+  const random = seededRandom(seed);
+  const counts = clueCounts(song);
+  const selected = maskableSet(song.artist);
+  const ranked = shuffle([...lyricCounts(song)], random).sort((a, b) => b[1] - a[1]);
+  for (const [ch] of ranked) {
+    if (selected.size >= CHOICE_COUNT - DECOY_COUNT) break;
+    if (!initialChars.includes(ch)) selected.add(ch);
+  }
+  const decoys = shuffle(DECOYS.filter(ch => !counts.has(ch)), random);
+  const choices = shuffle([...selected, ...decoys.slice(0, CHOICE_COUNT - selected.size)], random);
+  // 前 40 个保留高频线索，后续批次覆盖所有未在开局揭开的歌词字。
+  for (const [ch] of ranked) {
+    if (!initialChars.includes(ch) && !selected.has(ch)) choices.push(ch);
+  }
+  // 独立的歌名字盘，干扰项与标题字符类型相近。重字可反复选同一个键。
+  const answers = maskableSet(song.title);
+  const alphabet = /^[a-z]+$/.test([...answers].join('')) ? [...'abcdefghijklmnopqrstuvwxyz'] : DECOYS;
+  for (const ch of shuffle(alphabet, random)) {
+    if (answers.size >= ANSWER_KEYS) break;
+    answers.add(ch);
+  }
+  const answerChoices = shuffle([...answers], random);
+  return { choices, answerChoices, choiceSetId: cellKey(seed, choices.join('') + ':' + answerChoices.join('')) };
+}
+
+/** 只消费服务端重建的选项，重复、跨局或跨日的点击都不记分。 */
+export function applyChoice(state: GameState, meta: BoardMeta, index: unknown, setId: unknown): GameState {
+  assertPlaying(state);
+  const { choices, choiceSetId } = buildChoices(state, meta);
+  if (setId !== choiceSetId || typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= choices.length) {
+    throw new LyricInputError('字盘已更新，请重新点选');
+  }
+  return applyGuess(state, choices[index]);
+}
+
+/** 唯一的胜利入口。行锁内核对提交序号，避免重发或两端同时提交重复计步。 */
+export function applyTitle(
+  state: GameState, meta: BoardMeta, indices: unknown, setId: unknown, expectedCount: unknown,
+): GameState {
+  assertPlaying(state);
+  const { answerChoices, choiceSetId } = buildChoices(state, meta);
+  if (choiceSetId !== setId) throw new LyricInputError('字盘已更新，请重新点选');
+  const count = state.actions.filter(action => action.type === 'answer').length;
+  if (count !== expectedCount) throw new LyricInputError('答题次数已变化，请刷新后再试');
+  const title = Array.from(state.song.title).filter(isMaskable).map(normalizeChar);
+  if (!Array.isArray(indices) || indices.length !== title.length) throw new LyricInputError('请先拼完整个歌名');
+  let matched = 0;
+  for (const [i, index] of indices.entries()) {
+    if (!Number.isInteger(index) || index < 0 || index >= answerChoices.length) {
+      throw new LyricInputError('请从歌名字盘选字');
+    }
+    if (answerChoices[index] === title[i]) matched++;
+  }
+  return {
+    ...state,
+    actions: [...state.actions, { type: 'answer', chars: [], matched }],
+    status: matched === title.length ? 'solved' : 'playing',
+  };
 }
 
 export function beijingDateKey(now: Date): string {
@@ -451,23 +534,15 @@ export function extractGuessChars(text: string, known: ReadonlySet<string>): str
   return known.has(key) ? [] : [key];
 }
 
-export function isTitleSolved(song: ParsedSong, known: ReadonlySet<string>): boolean {
-  return [...maskableSet(song.title)].every((ch) => known.has(ch));
-}
-
 function assertPlaying(state: GameState): void {
   if (state.status !== 'playing') throw new GameOverError();
-}
-
-function settle(state: GameState): GameState {
-  return isTitleSolved(state.song, knownChars(state)) ? { ...state, status: 'solved' } : state;
 }
 
 export function applyGuess(state: GameState, text: string): GameState {
   assertPlaying(state);
   const fresh = extractGuessChars(text, knownChars(state));
   if (fresh.length === 0) throw new LyricInputError(GUESS_REPEAT_MESSAGE);
-  return settle({ ...state, actions: [...state.actions, { type: 'guess', chars: fresh }] });
+  return { ...state, actions: [...state.actions, { type: 'guess', chars: fresh }] };
 }
 
 export function hintsUsed(state: GameState): number {
@@ -477,7 +552,10 @@ export function hintsUsed(state: GameState): number {
 export function hintCandidates(state: GameState): string[] {
   const known = knownChars(state);
   const title = maskableSet(state.song.title);
-  return [...lyricCounts(state.song).keys()].filter((ch) => !known.has(ch) && !title.has(ch));
+  // 优先给能亮起多处的歌词字。即使只剩与歌名相同的字，也只揭歌词。
+  const remaining = [...lyricCounts(state.song)].filter(([ch]) => !known.has(ch));
+  const preferred = remaining.filter(([ch]) => !title.has(ch));
+  return (preferred.length ? preferred : remaining).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([ch]) => ch);
 }
 
 export function applyHint(state: GameState, random: () => number): GameState {
@@ -486,7 +564,7 @@ export function applyHint(state: GameState, random: () => number): GameState {
   const candidates = hintCandidates(state);
   if (candidates.length === 0) throw new LyricInputError('没有可以提示的字了');
   const ch = candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
-  return settle({ ...state, actions: [...state.actions, { type: 'hint', chars: [ch] }] });
+  return { ...state, actions: [...state.actions, { type: 'hint', chars: [ch] }] };
 }
 
 export function giveUp(state: GameState): GameState {
@@ -531,9 +609,12 @@ export function buildBoard(state: GameState, meta: BoardMeta): BoardView {
   const last = state.actions.length > 0 ? state.actions[state.actions.length - 1] : null;
   const fresh = new Set(state.status === 'given_up' || !last ? [] : last.chars);
   const keySeed = meta.sessionId ?? `${meta.mode}:${meta.dateKey}`;
-  const toCells = (text: string): Cell[] =>
+  const toCells = (text: string, title = false): Cell[] =>
     Array.from(text).map((ch): Cell => {
       if (!isMaskable(ch)) return { t: 'p', ch };
+      // 不下发歌名的字键或大小写，揭歌词时不能通过键值匹配出答案。
+      if (title && !finished) return { t: 'h', k: '' };
+      if (title && state.status === 'solved') return { t: 'c', ch, fresh: true };
       const key = normalizeChar(ch);
       if (!finished && !known.has(key)) {
         return key === ch ? { t: 'h', k: cellKey(keySeed, key) } : { t: 'h', k: cellKey(keySeed, key), u: true };
@@ -541,7 +622,7 @@ export function buildBoard(state: GameState, meta: BoardMeta): BoardView {
       return fresh.has(key) ? { t: 'c', ch, fresh: true } : { t: 'c', ch };
     });
   const lines: BoardLine[] = [
-    { role: 'title', cells: toCells(song.title) },
+    { role: 'title', cells: toCells(song.title, true) },
     { role: 'artist', cells: toCells(song.artist) },
     ...song.lines.map((line): BoardLine => ({ role: 'lyric', cells: toCells(line) })),
   ];
@@ -555,23 +636,28 @@ export function buildBoard(state: GameState, meta: BoardMeta): BoardView {
       if (cell.t === 'c') revealedCount += 1;
     }
   }
-  const counts = songCounts(song);
+  const counts = clueCounts(song);
   const wrongChars: string[] = [];
   for (const action of state.actions) {
     for (const ch of action.chars) {
       if (!counts.has(ch)) wrongChars.push(ch);
     }
   }
-  const lastGuess: LastGuess | null = last
+  const lastGuess: LastGuess | null = last && last.type !== 'answer'
     ? {
+        ...(last.type === 'hint' ? { hint: true as const } : {}),
         hits: last.chars.filter((ch) => counts.has(ch)).map((ch) => ({ ch, count: counts.get(ch) ?? 0 })),
         misses: last.chars.filter((ch) => !counts.has(ch)),
       }
     : null;
   const hintsLeft = Math.max(0, HINTS_PER_GAME - hintsUsed(state));
+  const answers = state.actions.filter(action => action.type === 'answer');
   return {
     sessionId: meta.sessionId,
     keySeed,
+    ...(finished ? { choices: [], answerChoices: [], choiceSetId: '' } : buildChoices(state, meta)),
+    answerCount: answers.length,
+    lastMatch: finished ? null : answers.at(-1)?.matched ?? null,
     mode: meta.mode,
     dateLabel: meta.mode === 'daily' && meta.dateKey ? dateLabel(meta.dateKey) : '',
     status: state.status,

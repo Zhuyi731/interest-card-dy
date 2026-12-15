@@ -1,5 +1,5 @@
 /**
- * 落地页首页：宿主底部按钮「进入考场」进入这里。
+ * 落地页首页：宿主底部按钮「全屏开新局」进入这里。
  * 样式约束：静态视觉用 Tailwind className，不写固定 px 任意值。
  */
 import { View, Text } from '@tarojs/components'
@@ -27,7 +27,7 @@ export default function Index() {
           <Text className="font-cn-serif text-8xl font-black text-[#f3e6c8]">考</Text>
         </View>
         <Text className="mb-2 block font-cn-serif text-2xl font-bold text-[#f1e4c3]">历史常识小考</Text>
-        <Text className="mb-1 block text-sm text-[#f1e4c3]/80">10 道中国古代史与古代冷知识题</Text>
+        <Text className="mb-1 block text-sm text-[#f1e4c3]/80">180 道历史常识题，每局随机抽 10 道</Text>
         <Text className="mb-8 block text-sm text-[#f1e4c3]/80">答对盖章 · 答错看解析 · 交卷揭榜</Text>
         <View className="w-full rounded-xl bg-[#e0b55a] py-3" onClick={startExam}>
           <Text className="block text-center text-base font-semibold text-[#2b2118]">开考</Text>

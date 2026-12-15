@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitCount, measureLayout, toDisplayRows, wrapCells } from '../src/lib/board-layout.ts'
+import { fitCount, measureLayout, toDisplayRows, visibleRows, wrapCells } from '../src/lib/board-layout.ts'
 
-const h = { t: 'h' as const }
+const h = { t: 'h' as const, k: 'x' }
 
 test('wrapCells 按每行格数折行，空行保留一行', () => {
   assert.deepEqual(wrapCells([h, h, h, h, h], 2), [[h, h], [h, h], [h]])
@@ -23,10 +23,21 @@ test('fitCount 计算能完整放下的个数', () => {
 })
 
 test('measureLayout 用实测的一行高度换算缩放后再算', () => {
-  // 设计稿格子 16、间距 2、行距 3；设备上一行实测 20（缩放 1.25）→ 设计宽 240、设计高 92
-  // 每行格数 ⌊(240+2)/18⌋=13；行数 ⌊(92+3)/19⌋=5
-  assert.deepEqual(measureLayout({ width: 300, height: 115 }, { height: 20 }), { perRow: 13, rows: 5 })
+  // 设计稿格子 18、间距 2、行距 6；设备上一行实测 27（缩放 1.5）→ 设计宽 240、设计高 92
+  assert.deepEqual(measureLayout({ width: 360, height: 138 }, { height: 27 }), { perRow: 12, rows: 4 })
   assert.equal(measureLayout({ width: 300, height: 115 }, { height: 0 }), null)
   // 窗口高度不够放一行 → 行数为 0
   assert.equal(measureLayout({ width: 300, height: 10 }, { height: 20 }), null)
+})
+
+test('首屏已有命中时保持位置，否则包含命中行，末行也能完整展示', () => {
+  const rows = toDisplayRows(Array.from({ length: 10 }, () => ({ role: 'lyric', cells: [h] })), 10)
+  const lit = { t: 'c' as const, ch: '风', fresh: true }
+  assert.deepEqual(visibleRows(rows, 4), rows.slice(0, 4))
+  rows[9].cells = [lit]
+  assert.deepEqual(visibleRows(rows, 4), rows.slice(6))
+  rows[6].cells = [lit]
+  assert.ok(visibleRows(rows, 4).includes(rows[6]))
+  rows[2].cells = [lit]
+  assert.deepEqual(visibleRows(rows, 4), rows.slice(0, 4))
 })

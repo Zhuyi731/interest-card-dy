@@ -79,8 +79,12 @@ async function postAction(taro: openCardTaro, path: string, data: Record<string,
   return body.sessionId
 }
 
-export function sendGuess(taro: openCardTaro, sessionId: string | null, text: string): Promise<string> {
-  return postAction(taro, 'guess', sessionId ? { sessionId, text } : { text })
+export function sendGuess(taro: openCardTaro, sessionId: string | null, choiceIndex: number, choiceSetId: string): Promise<string> {
+  return postAction(taro, 'guess', { sessionId, choiceIndex, choiceSetId })
+}
+
+export function sendTitle(taro: openCardTaro, sessionId: string | null, answerIndices: number[], choiceSetId: string, answerCount: number): Promise<string> {
+  return postAction(taro, 'guess', { sessionId, answerIndices, choiceSetId, answerCount })
 }
 
 export function sendHint(taro: openCardTaro, sessionId: string | null): Promise<string> {

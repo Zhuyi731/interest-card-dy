@@ -16,6 +16,7 @@ import {
   validateBank,
 } from '../src/quiz/quiz-engine.ts';
 import type { Category, Difficulty, Question } from '../src/quiz/quiz-engine.ts';
+import { seededRandom } from './seeded-random.ts';
 
 function makeQuestion(id: string, category: Category, difficulty: Difficulty, answerIndex = 0): Question {
   return {
@@ -41,18 +42,6 @@ function makeBank(): Question[] {
     }
   }
   return bank;
-}
-
-/** 可复现的伪随机数（mulberry32）。 */
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 describe('titleForScore', () => {

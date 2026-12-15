@@ -1,12 +1,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LENGTH_LIMITS, charLength, drawPaper, validateBank } from '../src/quiz/quiz-engine.ts';
+import { LENGTH_LIMITS, PAPER_SIZE, charLength, drawCardPaper, drawPaper, validateBank } from '../src/quiz/quiz-engine.ts';
 import type { Category, Difficulty, Question } from '../src/quiz/quiz-engine.ts';
 import { DYNASTY_QUESTIONS } from '../src/quiz/bank/dynasty.ts';
 import { FIGURE_QUESTIONS } from '../src/quiz/bank/figure.ts';
 import { IDIOM_QUESTIONS } from '../src/quiz/bank/idiom.ts';
 import { INVENTION_QUESTIONS } from '../src/quiz/bank/invention.ts';
 import { TRIVIA_QUESTIONS } from '../src/quiz/bank/trivia.ts';
+import { seededRandom } from './seeded-random.ts';
 
 const GROUPS: Record<Category, readonly Question[]> = {
   dynasty: DYNASTY_QUESTIONS,
@@ -17,11 +18,11 @@ const GROUPS: Record<Category, readonly Question[]> = {
 };
 
 const EXPECTED: Record<Category, Record<Difficulty, number>> = {
-  dynasty: { easy: 9, medium: 9, hard: 5 },
-  figure: { easy: 7, medium: 7, hard: 4 },
-  invention: { easy: 6, medium: 6, hard: 3 },
-  idiom: { easy: 6, medium: 6, hard: 3 },
-  trivia: { easy: 8, medium: 8, hard: 3 },
+  dynasty: { easy: 18, medium: 18, hard: 10 },
+  figure: { easy: 14, medium: 14, hard: 8 },
+  invention: { easy: 12, medium: 12, hard: 6 },
+  idiom: { easy: 12, medium: 12, hard: 6 },
+  trivia: { easy: 16, medium: 16, hard: 6 },
 };
 
 function checkGroup(category: Category): void {
@@ -57,14 +58,41 @@ describe('题库（分类别）', () => {
 describe('题库（整体）', () => {
   const all = Object.values(GROUPS).flat();
 
-  test('共 90 题且整体格式合法', () => {
-    assert.equal(all.length, 90);
+  test('共 180 题且整体格式合法', () => {
+    assert.equal(all.length, 180);
     assert.deepEqual(validateBank(all), []);
   });
 
-  test('200 次抽题都成功', () => {
-    for (let i = 0; i < 200; i += 1) {
-      assert.equal(drawPaper(all).length, 10);
+  test('各类别之间也没有重复题干', () => {
+    const stems = all.map((q) => q.stem.replace(/[\s\p{P}]/gu, ''));
+    assert.equal(new Set(stems).size, all.length);
+  });
+
+  test('卡面优先用本卷的短简单题开场，保留原题、答案和难度分布', () => {
+    const firstIds = new Set<string>();
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const original = drawPaper(all, seededRandom(seed));
+      const card = drawCardPaper(all, seededRandom(seed));
+      assert.deepEqual(new Set(card), new Set(original));
+      assert.equal(card.length, PAPER_SIZE);
+      assert.equal(card[0].difficulty, 'easy');
+      if (original.some((q) => q.difficulty === 'easy' && charLength(q.stem) <= 20)) {
+        assert.ok(charLength(card[0].stem) <= 20);
+      }
+      firstIds.add(card[0].id);
     }
+    assert.ok(firstIds.size > 1, '首题应随试卷变化');
+  });
+
+  test('固定种子抽取 500 份试卷，单卷无重复且覆盖整个题库', () => {
+    const random = seededRandom(42);
+    const unseen = new Set(all.map((q) => q.id));
+    for (let i = 0; i < 500; i += 1) {
+      const ids = drawPaper(all, random).map((q) => q.id);
+      assert.equal(ids.length, PAPER_SIZE);
+      assert.equal(new Set(ids).size, PAPER_SIZE);
+      for (const id of ids) unseen.delete(id);
+    }
+    assert.deepEqual([...unseen], [], '未抽到的题目');
   });
 });

@@ -7,7 +7,7 @@
   "DataFetchMode": "dynamic",
   "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7716474438162025243_ext/imagex-q75/ec7563bc3068.png",
   "BgMusicUrl": "https://lf-aihub.douyinvod.com/obj/developer/card_7716474438162025243_ext/103a571d33e8.mp3",
-  "Button": "进入考场",
+  "Button": "全屏开新局",
   "RecommendReasonPrefix": "十题测测",
   "RecommendReasonSuffix": "历史常识",
   "PrimaryColor": "#2c2a25",

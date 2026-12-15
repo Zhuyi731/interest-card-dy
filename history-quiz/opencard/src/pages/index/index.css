@@ -91,6 +91,11 @@
 /* ===== 历史常识小考：业务配方 ===== */
 
 .widget-footer .quiz-cta {
+  width: 22vw;
+  min-height: 40px;
+  flex-basis: 22vw;
+  padding: 0;
+  border-radius: 8px;
   background: var(--gold);
 }
 
@@ -99,13 +104,12 @@
   font-weight: 600;
 }
 
-/* 禁用态：不整体降 opacity，改底色与字色；选择器权重不低于模板、顺序在后 */
-.widget-footer .quiz-cta-disabled {
-  background: rgba(224, 181, 90, 0.35);
-}
-
-.widget-primary-cta .quiz-cta-text-disabled {
-  color: #E6D9B0;
+.quiz-footer {
+  flex-direction: row;
+  align-items: center;
+  gap: 2.4vw;
+  padding-top: 2vh;
+  padding-bottom: 1vh;
 }
 
 /* 状态（加载 / 失败） */
@@ -138,40 +142,51 @@
   flex-shrink: 0;
 }
 
-.seal-cover {
-  width: 128px;
-  height: 128px;
-  border: 2px solid #8e1f17;
-  border-radius: 8px 5px 9px 4px;
+.quiz-meta-seal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 8vh;
+  height: 8vh;
+  margin-right: 2.4vw;
+  border: 1px solid var(--cinnabar);
+  border-radius: 4px 2px 4px 2px;
   background: #b8261e;
-  box-shadow: 0 8px 22px rgba(184, 38, 30, 0.4);
   transform: rotate(-6deg);
-  margin-bottom: 2.4vh;
+  flex-shrink: 0;
 }
 
-.seal-cover-text {
+.quiz-meta-character {
   color: #f3e6c8;
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
-  font-size: 80px;
-  line-height: 96px;
+  font-size: 18px;
+  line-height: 22px;
   font-weight: 900;
 }
 
 .seal-mark {
   position: absolute;
-  top: -4px;
-  right: 4px;
-  width: 36px;
-  height: 36px;
-  border: 2.5px solid var(--cinnabar);
-  background: transparent;
+  right: 1.8vw;
+  width: 7vh;
+  height: 7vh;
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+
+.seal-inline {
+  width: 21px;
+  height: 21px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  margin-right: 1.2vw;
 }
 
 .seal-mark-text {
   color: var(--cinnabar);
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
-  font-size: 22px;
-  line-height: 28px;
+  font-size: 16px;
+  line-height: 18px;
   font-weight: 900;
 }
 
@@ -218,36 +233,80 @@
   }
 }
 
-/* 封面 */
-.cover-subtitle {
-  color: #E0B55A;
-  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
-  font-size: 28px;
-  line-height: 36px;
-  font-weight: 900;
-  flex-shrink: 0;
-}
-
-.cover-rule {
-  color: #D8CDB4;
-  font-size: 14px;
-  line-height: 20px;
-  margin-top: 0.8vh;
-  flex-shrink: 0;
-}
-
 /* 答题 */
 .quiz-header {
+  margin-bottom: calc(8vh - 20px);
+}
+
+.quiz-meta {
+  display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 1.6vh;
+}
+
+.quiz-stamps {
+  display: flex;
+  flex-direction: row;
+  gap: 1.6vw;
+  margin-top: calc(6vh - 14px);
+}
+
+.quiz-stamp {
+  display: flex;
+  flex-grow: 1;
+  flex-basis: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 6vh;
+  border-radius: 4px;
+  border: 1px solid rgba(224, 181, 90, 0.3);
+}
+
+.quiz-stamp-current {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+
+.quiz-stamp-text {
+  color: var(--text-tertiary);
+  font-family: "DIN Alternate", serif;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.quiz-stamp-current .quiz-stamp-text {
+  color: var(--paper-ink);
+}
+
+.quiz-stamp-hit .quiz-stamp-text,
+.quiz-stamp-miss .quiz-stamp-text {
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.quiz-stamp-miss .quiz-stamp-text {
+  font-size: 16px;
+}
+
+.quiz-stamp-hit {
+  background: var(--cinnabar);
+  border-color: var(--cinnabar);
+}
+
+.quiz-stamp-miss {
+  background: var(--bg-default);
+  border-color: var(--line-primary);
 }
 
 .quiz-progress {
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 18px;
+  color: var(--paper);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  flex-grow: 1;
   flex-shrink: 0;
 }
 
@@ -263,21 +322,57 @@
   justify-content: flex-start;
 }
 
+.quiz-prompt {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(20vh - 12px);
+  flex-shrink: 0;
+}
+
+.quiz-prompt-balanced {
+  align-self: center;
+  width: 78%;
+}
+
 .quiz-stem {
   color: var(--text-primary);
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
-  font-size: 17px;
+  font-size: 19px;
   line-height: 24px;
-  font-weight: 600;
+  font-weight: 700;
+  text-align: center;
   flex-shrink: 0;
-  margin-bottom: 0.6vh;
+}
+
+.quiz-hint {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 3.2vw;
+  flex-grow: 1;
+  flex-shrink: 0;
+}
+
+.quiz-hint-line {
+  height: 1px;
+  width: 10vw;
+  background: rgba(224, 181, 90, 0.5);
+}
+
+.quiz-hint-text {
+  color: var(--gold);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
 }
 
 .quiz-option-row {
   display: flex;
   flex-direction: row;
   gap: 2.4vw;
-  margin-top: 1.2vh;
+  margin-top: calc(6vh - 13px);
   flex-shrink: 0;
 }
 
@@ -287,10 +382,10 @@
   flex-direction: row;
   align-items: center;
   box-sizing: border-box;
-  height: 11vh;
+  height: calc(16vh - 10px);
   padding: 0 2.4vw;
   border-radius: 6px;
-  background: var(--paper);
+  background: linear-gradient(165deg, #fff3d7, #ecd7aa);
   box-shadow: 0 2px 0 #C9B88E, 0 6px 12px rgba(0, 0, 0, 0.35);
   flex-grow: 1;
   flex-shrink: 1;
@@ -334,11 +429,20 @@
   flex-shrink: 1;
 }
 
+.quiz-option-long {
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .quiz-feedback {
   display: flex;
   flex-direction: column;
-  margin-top: 1.6vh;
-  flex-shrink: 0;
+  flex-grow: 1;
+  flex-basis: 0;
+  min-width: 0;
+  padding-left: 2.4vw;
+  border-left: 2px solid var(--cinnabar);
+  flex-shrink: 1;
 }
 
 .quiz-feedback-title {
@@ -357,10 +461,10 @@
 }
 
 .quiz-feedback-text {
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 18px;
-  margin-top: 0.4vh;
+  color: #D8CDB4;
+  font-size: 14px;
+  line-height: 20px;
+  margin-top: 0.8vh;
   flex-shrink: 0;
 }
 

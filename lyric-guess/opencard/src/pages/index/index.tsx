@@ -17,12 +17,12 @@ import {
   sendGiveUp,
   sendGuess,
   sendHint,
+  sendTitle,
   startRandom,
 } from '@/services/lyric'
 import { clearSessionId, loadSessionId, saveSessionId } from '@/services/session-store'
-import { checkGuess } from '@/lib/guess-input'
-import { judgeLocally } from '@/lib/local-judge'
-import { FALLBACK_PER_ROW, FALLBACK_ROWS, measureLayout, toDisplayRows } from '@/lib/board-layout'
+import { draftTitle, judgeLocally, titleLength } from '@/lib/local-judge'
+import { FALLBACK_PER_ROW, FALLBACK_ROWS, measureLayout, toDisplayRows, visibleRows } from '@/lib/board-layout'
 import { BoardHeader } from '@/components/board-header'
 import { CellRow } from '@/components/cell-row'
 import { GuessBar, type Feedback } from '@/components/guess-bar'
@@ -42,8 +42,9 @@ interface RectLike {
   height?: number
 }
 
-function feedbackOf(board: BoardView, hint = false): Feedback | null {
-  return board.lastGuess ? { kind: 'result', hits: board.lastGuess.hits, misses: board.lastGuess.misses, hint } : null
+function feedbackOf(board: BoardView): Feedback | null {
+  if (board.lastMatch !== null && !board.lastGuess) return { kind: 'info', text: `对了 ${board.lastMatch} 个位置，继续猜` }
+  return board.lastGuess ? { kind: 'result', ...board.lastGuess } : null
 }
 
 /** 后台提交失败时给玩家看的话；对局已结束（409）不算失败，刷新后直接看结果。 */
@@ -73,13 +74,16 @@ export default function IndexPage() {
   const miniAppReadyRef = useRef(false)
   const miniAppShownRef = useRef(false)
   const miniAppPreloadAttemptedRef = useRef(false)
+  const resumeSessionRef = useRef<string | null>(null)
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [board, setBoard] = useState<BoardView | null>(null)
-  const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
-  const [settling, setSettling] = useState(false)
+  const [answering, setAnswering] = useState(false)
+  const [answer, setAnswer] = useState<number[]>([])
+  const [slot, setSlot] = useState<number | null>(null)
+  const [submitted, setSubmitted] = useState<{ indices: number[]; count: number } | null>(null)
   const [confirmGiveUp, setConfirmGiveUp] = useState(false)
   const [layout, setLayout] = useState({ perRow: FALLBACK_PER_ROW, rows: FALLBACK_ROWS })
 
@@ -92,6 +96,17 @@ export default function IndexPage() {
   }, [])
 
   const applyBoard = useCallback((next: BoardView) => {
+    const prev = boardRef.current
+    if (prev?.choiceSetId !== next.choiceSetId) {
+      setAnswering(false)
+      setAnswer([])
+      setSlot(null)
+      setSubmitted(null)
+    } else if (next.answerCount > prev.answerCount) {
+      // 答错后回到找线索，草稿留在本页，玩家可以随时再改。
+      setAnswering(false)
+      setSlot(null)
+    }
     boardRef.current = next
     sessionIdRef.current = next.sessionId
     setBoard(next)
@@ -99,7 +114,7 @@ export default function IndexPage() {
 
   /** keepFeedback：本地已经给过同样的判定结果，服务端题面回来时不再重播提示。 */
   const applyCardData = useCallback(
-    (data: CardData | null, options: { keepFeedback?: boolean; hint?: boolean } = {}): boolean => {
+    (data: CardData | null, options: { keepFeedback?: boolean } = {}): boolean => {
       if (!mountedRef.current) return false
       if (!data) {
         setPhase('error')
@@ -109,7 +124,7 @@ export default function IndexPage() {
       if (notice?.kind === 'missing' && taroRef.current) clearSessionId(taroRef.current)
       applyBoard(data.views.board)
       if (notice) setFeedback({ kind: 'info', text: notice.text })
-      else if (!options.keepFeedback) setFeedback(feedbackOf(data.views.board, options.hint))
+      else if (!options.keepFeedback) setFeedback(feedbackOf(data.views.board))
       setPhase('ready')
       return true
     },
@@ -158,11 +173,6 @@ export default function IndexPage() {
 
   useReady(() => {
     miniAppReadyRef.current = true
-    tryPreloadMiniApps()
-  })
-
-  useDidShow(() => {
-    miniAppShownRef.current = true
     tryPreloadMiniApps()
   })
 
@@ -216,18 +226,18 @@ export default function IndexPage() {
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [phase, board?.status])
+  }, [phase, board?.status, board?.choiceSetId, answering])
 
   /** 拉服务端最新题面；失败时留一个可点的重试入口。 */
   const refresh = useCallback(
-    async (sessionId: string | null, options: { keepFeedback?: boolean; hint?: boolean } = {}) => {
+    async (sessionId: string | null) => {
       const taro = taroRef.current
       if (!taro) return
       const data = await fetchCardData(taro, sessionId ?? undefined)
       if (!mountedRef.current) return
       if (data) {
         retryRef.current = null
-        applyCardData(data, options)
+        applyCardData(data)
         return
       }
       retryRef.current = () => {
@@ -255,7 +265,6 @@ export default function IndexPage() {
     if (!mountedRef.current) return
     // 等待期间又猜了新字：这次结果已过时，交给下一次同步。
     if (version !== versionRef.current || pendingRef.current > 0) return
-    setSettling(false)
     if (!data) {
       retryRef.current = () => {
         void refresh(sessionIdRef.current)
@@ -273,15 +282,30 @@ export default function IndexPage() {
     if (text) setFeedback({ kind: 'error', text })
   }, [applyCardData, refresh, setFeedback])
 
+  useDidShow(() => {
+    miniAppShownRef.current = true
+    tryPreloadMiniApps()
+    // 只在带对局去看整首后刷新，不覆盖首次加载和后续新局。
+    const sessionId = resumeSessionRef.current
+    resumeSessionRef.current = null
+    if (!sessionId || sessionId !== sessionIdRef.current || busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    void refresh(sessionId).finally(() => {
+      busyRef.current = false
+      if (mountedRef.current) setBusy(false)
+    })
+  })
+
   /** 把一次猜字排进提交队列；按顺序提交，首猜建局得到的 sessionId 供后面的提交使用。 */
   const enqueueGuess = useCallback(
-    (text: string) => {
+    (index: number, choiceSetId: string) => {
       const taro = taroRef.current
       if (!taro) return
       pendingRef.current += 1
       queueRef.current = queueRef.current.then(async () => {
         try {
-          const sessionId = await sendGuess(taro, sessionIdRef.current, text)
+          const sessionId = await sendGuess(taro, sessionIdRef.current, index, choiceSetId)
           sessionIdRef.current = sessionId
           saveSessionId(taro, sessionId)
         } catch (error) {
@@ -297,7 +321,7 @@ export default function IndexPage() {
 
   /** 提示、揭晓、再来一首：等排队的猜字提交完，再走服务端，成功后刷新卡片数据。 */
   const runAction = useCallback(
-    async (action: (taro: openCardTaro) => Promise<string>, options: { hint?: boolean } = {}) => {
+    async (action: (taro: openCardTaro) => Promise<string>) => {
       const taro = taroRef.current
       if (!taro || busyRef.current) return
       busyRef.current = true
@@ -305,11 +329,13 @@ export default function IndexPage() {
       try {
         await queueRef.current
         const sessionId = await action(taro)
+        sessionIdRef.current = sessionId
         saveSessionId(taro, sessionId)
-        await refresh(sessionId, { hint: options.hint })
+        await refresh(sessionId)
       } catch (error) {
         if (!mountedRef.current) return
         if (error instanceof InputRejectedError) {
+          await refresh(sessionIdRef.current)
           setFeedback({ kind: 'info', text: error.message })
         } else if (error instanceof GameOverError) {
           await refresh(sessionIdRef.current)
@@ -351,46 +377,69 @@ export default function IndexPage() {
   }, [applyCardData])
 
   /** 猜字：本地当场判定并更新题面，提交排进后台队列。 */
-  const handleGuess = useCallback(() => {
+  const handleGuess = useCallback((index: number) => {
     const current = boardRef.current
-    if (!current || current.status !== 'playing' || settling || busyRef.current) return
-    const value = text.trim()
-    const checked = checkGuess(value, current.knownChars)
-    if ('error' in checked) {
-      setFeedback({ kind: 'info', text: checked.error })
-      return
-    }
-    const outcome = judgeLocally(current, checked.chars)
-    setText('')
-    if (!outcome) {
-      setFeedback({ kind: 'info', text: `「${checked.ch}」猜过了，换一个字` })
-      return
-    }
+    if (!current || current.status !== 'playing' || answering || busyRef.current) return
+    const outcome = judgeLocally(current, index)
+    if (!outcome) return
+    setConfirmGiveUp(false)
     versionRef.current += 1
     boardRef.current = outcome.board
     setBoard(outcome.board)
-    if (outcome.solved) {
-      setSettling(true)
-      setFeedback({ kind: 'success', text: '猜中歌名了！正在结算…' })
-    } else {
-      setFeedback({ kind: 'result', hits: outcome.hits, misses: outcome.misses })
-    }
-    enqueueGuess(checked.ch)
-  }, [text, settling, enqueueGuess])
+    setFeedback({ kind: 'result', hits: outcome.hits, misses: outcome.misses })
+    enqueueGuess(index, current.choiceSetId)
+  }, [answering, enqueueGuess])
+
+  const toggleAnswer = () => {
+    if (busyRef.current) return
+    setConfirmGiveUp(false)
+    setSlot(null)
+    if (feedback?.kind === 'info') setFeedback(null)
+    setAnswering(prev => !prev)
+  }
+
+  const unchanged = Boolean(board && submitted && board.answerCount > submitted.count &&
+    submitted.indices.join(',') === answer.join(','))
+
+  const selectSlot = (index: number) => {
+    if (busyRef.current || index >= answer.length) return
+    setSlot(prev => prev === index ? null : index)
+  }
+
+  const editAnswer = (index: number | null) => {
+    if (!board || busyRef.current) return
+    setSlot(null)
+    setAnswer(prev => {
+      if (index === null) return prev.slice(0, -1)
+      if (slot !== null) return prev.map((value, i) => i === slot ? index : value)
+      return prev.length < titleLength(board) ? [...prev, index] : prev
+    })
+  }
+
+  const submitAnswer = () => {
+    if (!board || !answering || unchanged || slot !== null || busyRef.current || answer.length !== titleLength(board)) return
+    setConfirmGiveUp(false)
+    setSubmitted({ indices: answer, count: board.answerCount })
+    void runAction((taro) => sendTitle(taro, sessionIdRef.current, answer, board.choiceSetId, board.answerCount))
+  }
 
   const handleHint = useCallback(() => {
-    if (!board || !board.canHint || settling) return
-    void runAction((taro) => sendHint(taro, sessionIdRef.current), { hint: true })
-  }, [board, settling, runAction])
+    if (!board || !board.canHint || busyRef.current) return
+    setConfirmGiveUp(false)
+    void runAction((taro) => sendHint(taro, sessionIdRef.current))
+  }, [board, runAction])
 
   const handleGiveUp = useCallback(() => {
-    if (!board || board.status !== 'playing' || settling) return
+    if (!board || board.status !== 'playing' || busyRef.current) return
     if (!confirmGiveUp) {
       setConfirmGiveUp(true)
-      setFeedback({ kind: 'info', text: '再点一次「确认揭晓」就公布答案' })
+      setFeedback({ kind: 'info', text: '再点一次确认揭晓' })
       if (giveUpTimerRef.current) clearTimeout(giveUpTimerRef.current)
       giveUpTimerRef.current = setTimeout(() => {
-        if (mountedRef.current) setConfirmGiveUp(false)
+        if (mountedRef.current) {
+          setConfirmGiveUp(false)
+          setFeedback(prev => prev?.kind === 'info' && prev.text === '再点一次确认揭晓' ? feedbackOf(board) : prev)
+        }
       }, GIVE_UP_CONFIRM_MS)
       return
     }
@@ -404,88 +453,113 @@ export default function IndexPage() {
       const sessionId = sessionIdRef.current
       return sessionId ? sendGiveUp(taro, sessionId) : Promise.reject(new SessionMissingError())
     })
-  }, [board, confirmGiveUp, settling, runAction, setFeedback])
+  }, [board, confirmGiveUp, runAction, setFeedback])
 
   const handleRandom = useCallback(() => {
     void runAction((taro) => startRandom(taro, sessionIdRef.current))
   }, [runAction])
 
-  const handleOpenFull = useCallback(() => {
+  const handleOpenFull = useCallback(async () => {
     const taro = taroRef.current
-    if (!taro) return
-    // 用最新的对局 ID（首猜建局的提交可能刚返回，题面还没刷新）。
-    const sessionId = sessionIdRef.current
-    void navigateToMiniProgram(taro, {
-      path: sessionId ? `pages/index/index?sessionId=${encodeURIComponent(sessionId)}` : 'pages/index/index',
-    })
+    if (!taro || busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    try {
+      // 连点后马上看整首时，先等首猜建局和本批提交落地。
+      await queueRef.current
+      if (!mountedRef.current) return
+      const sessionId = sessionIdRef.current
+      resumeSessionRef.current = sessionId
+      await navigateToMiniProgram(taro, {
+        path: sessionId ? `pages/index/index?sessionId=${encodeURIComponent(sessionId)}` : 'pages/index/index?daily=1',
+      })
+    } catch (error) {
+      resumeSessionRef.current = null
+      console.error('[lyric] open full failed', error)
+      setFeedback({ kind: 'error', text: '打开失败，请再点一次看整首' })
+    } finally {
+      busyRef.current = false
+      if (mountedRef.current) setBusy(false)
+    }
   }, [])
 
   const handleFeedbackTap = useCallback(() => {
     retryRef.current?.()
   }, [])
 
-  const titleLine = board?.lines.find((line) => line.role === 'title')
+  const titleLine = board && answering ? draftTitle(board, answer) : board?.lines.find(line => line.role === 'title')
   const artistLine = board?.lines.find((line) => line.role === 'artist')
   const lyricRows = board
-    ? toDisplayRows(
-        board.lines.filter((line) => line.role === 'lyric'),
-        layout.perRow,
-      ).slice(0, layout.rows)
+    ? visibleRows(toDisplayRows(board.lines.filter((line) => line.role === 'lyric'), layout.perRow), layout.rows)
     : []
 
   return (
-    <View className="widget-root" __lynx_timing_flag="__lynx_timing_actual_fmp">
-      {phase === 'loading' ? (
-        <View className="widget-body widget-adaptive">
-          <Text className="widget-state-message">正在调音…</Text>
-        </View>
-      ) : null}
-      {phase === 'error' ? (
-        <View className="widget-body widget-adaptive">
-          <Text className="widget-state-message">歌词没加载出来</Text>
-          <View className="state-retry" onClick={handleReload}>
-            <Text className="state-retry-text">点此重试</Text>
+    <View className="widget-root">
+      <View className="widget-body" __lynx_timing_flag="__lynx_timing_actual_fmp">
+        {phase === 'loading' ? (
+          <View className="widget-adaptive">
+            <Text className="widget-state-message">正在调音…</Text>
           </View>
-        </View>
-      ) : null}
-      {phase === 'ready' && board ? (
-        <View className="widget-body board">
-          <BoardHeader
-            board={board}
-            busy={busy}
-            confirmGiveUp={confirmGiveUp}
-            onHint={handleHint}
-            onGiveUp={handleGiveUp}
-            onOpenFull={handleOpenFull}
-          />
-          {titleLine ? <CellRow cells={titleLine.cells} size="title" /> : null}
-          {artistLine ? <CellRow cells={artistLine.cells} size="artist" /> : null}
-          {board.status === 'playing' ? (
-            <View id="lyric-window" className="lyric-window">
-              {lyricRows.map((row, index) => (
-                <CellRow key={row.key} id={index === 0 ? 'lyric-row-0' : undefined} cells={row.cells} size="lyric" />
-              ))}
+        ) : null}
+        {phase === 'error' ? (
+          <View className="widget-adaptive">
+            <Text className="widget-state-message">歌词没加载出来</Text>
+            <View className="state-retry" onClick={handleReload}>
+              <Text className="state-retry-text">点此重试</Text>
             </View>
-          ) : null}
-          {board.status === 'playing' ? (
-            <Text className="lyric-progress">{`全曲已揭开 ${board.revealedCount}/${board.totalCount} 字`}</Text>
-          ) : null}
-          {board.status === 'playing' ? (
-            <GuessBar
-              value={text}
+          </View>
+        ) : null}
+        {phase === 'ready' && board ? (
+          <View className="board">
+            <BoardHeader
+              board={board}
               busy={busy}
-              locked={settling}
-              feedback={feedback}
-              wrongChars={board.wrongChars}
-              onInput={setText}
-              onSubmit={handleGuess}
-              onFeedbackTap={handleFeedbackTap}
+              confirmGiveUp={confirmGiveUp}
+              onHint={handleHint}
+              onGiveUp={handleGiveUp}
+              onOpenFull={handleOpenFull}
             />
-          ) : (
-            <ResultPanel board={board} busy={busy} onOpenFull={handleOpenFull} onRandom={handleRandom} />
-          )}
-        </View>
-      ) : null}
+            {titleLine ? (
+              <CellRow cells={titleLine.cells} size="title" slot={slot} onSlot={answering ? selectSlot : undefined} />
+            ) : null}
+            {artistLine ? <CellRow cells={artistLine.cells} size="artist" /> : null}
+            {board.status === 'playing' ? (
+              <View id="lyric-window" className="lyric-window">
+                {lyricRows.map((row, index) => (
+                  <CellRow key={row.key} id={index === 0 ? 'lyric-row-0' : undefined} cells={row.cells} size="lyric" />
+                ))}
+              </View>
+            ) : null}
+            {board.status === 'playing' && !answering ? (
+              <View className="lyric-progress">
+                <Text className="progress-label">{`歌词已亮 ${board.revealedCount}/${board.totalCount} 字`}</Text>
+                <View className="progress-track">
+                  <View className="progress-fill" style={{ width: `${board.revealedCount / board.totalCount * 100}%` }} />
+                </View>
+                <Text className="answer-left">{board.answerCount ? `已答 ${board.answerCount} 次` : '不限次数'}</Text>
+              </View>
+            ) : null}
+            {board.status === 'playing' ? (
+              <GuessBar
+                key={board.choiceSetId}
+                board={board}
+                locked={busy}
+                answer={answering ? answer : null}
+                slot={slot}
+                unchanged={unchanged}
+                onToggle={toggleAnswer}
+                onEdit={editAnswer}
+                onSubmit={submitAnswer}
+                feedback={feedback}
+                onPick={handleGuess}
+                onFeedbackTap={handleFeedbackTap}
+              />
+            ) : (
+              <ResultPanel board={board} busy={busy} onOpenFull={handleOpenFull} onRandom={handleRandom} />
+            )}
+          </View>
+        ) : null}
+      </View>
     </View>
   )
 }

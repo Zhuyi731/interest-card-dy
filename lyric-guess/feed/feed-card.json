@@ -5,12 +5,12 @@
   "TemplateType": 5,
   "TemplateStyleType": 6,
   "DataFetchMode": "dynamic",
-  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7717167146234170163_ext/imagex-q75/c00a79ce531c.png",
+  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7717167146234170163_ext/cd32641610e4.png",
   "BgMusicUrl": "https://lf-aihub.douyinvod.com/obj/developer/card_7717167146234170163_ext/52b584cfd25a.mp3",
   "Button": "全屏猜歌",
   "RecommendReasonPrefix": "逐字猜出",
   "RecommendReasonSuffix": "隐藏歌名",
-  "PrimaryColor": "#2c0424",
+  "PrimaryColor": "#0d0526",
   "ContentInfoList": [
     {
       "PageIndex": "pages/index/index",

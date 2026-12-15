@@ -5,8 +5,7 @@ import { CustomNavSpace } from '@/components/custom-nav-space'
 import { LyricBoard } from '@/components/lyric-board'
 import { GuessDock, type DockFeedback } from '@/components/guess-dock'
 import { FilterPanel } from '@/components/filter-panel'
-import { checkGuess } from '@/lib/guess-input'
-import { judgeLocally } from '@/lib/local-judge'
+import { draftTitle, judgeLocally, titleLength } from '@/lib/local-judge'
 import { clearSessionId, loadFilter, loadSessionId, saveFilter, saveSessionId } from '@/lib/session-store'
 import {
   countMatches,
@@ -26,14 +25,16 @@ import {
   sendGiveUp,
   sendGuess,
   sendHint,
+  sendTitle,
   startRandom,
   type LandingView,
 } from '@/services/lyric'
 
-function feedbackOf(view: LandingView, hint = false): DockFeedback | null {
+function feedbackOf(view: LandingView): DockFeedback | null {
   if (view.notice) return { kind: 'info', text: view.notice.text }
+  if (view.board.lastMatch !== null && !view.board.lastGuess) return { kind: 'info', text: `对了 ${view.board.lastMatch} 个位置，继续猜` }
   const last = view.board.lastGuess
-  return last ? { kind: 'result', hits: last.hits, misses: last.misses, hint } : null
+  return last ? { kind: 'result', ...last } : null
 }
 
 /** 后台提交失败时给玩家看的话；对局已结束（409）不算失败，刷新后直接看结果。 */
@@ -57,11 +58,14 @@ export default function IndexPage() {
   const syncErrorRef = useRef<unknown>(null)
   const [view, setView] = useState<LandingView | null>(null)
   const [loadError, setLoadError] = useState(false)
-  const [text, setText] = useState('')
+  const [needsRetry, setNeedsRetry] = useState(false)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedbackState] = useState<DockFeedback | null>(null)
   const [feedbackSeq, setFeedbackSeq] = useState(0)
-  const [settling, setSettling] = useState(false)
+  const [answering, setAnswering] = useState(false)
+  const [answer, setAnswer] = useState<number[]>([])
+  const [slot, setSlot] = useState<number | null>(null)
+  const [submitted, setSubmitted] = useState<{ indices: number[]; count: number } | null>(null)
   const [confirmGiveUp, setConfirmGiveUp] = useState(false)
   const [showRules, setShowRules] = useState(false)
   // 题库筛选：filter 是已生效的条件（存本地，「再来一首」按它抽歌），draft 是面板里正在改的条件。
@@ -80,6 +84,17 @@ export default function IndexPage() {
   }, [])
 
   const showView = useCallback((next: LandingView) => {
+    const prev = viewRef.current?.board
+    if (prev?.choiceSetId !== next.board.choiceSetId) {
+      setAnswering(false)
+      setAnswer([])
+      setSlot(null)
+      setSubmitted(null)
+    } else if (next.board.answerCount > prev.answerCount) {
+      // 答错后回到找线索，草稿留在本页，玩家可以随时再改。
+      setAnswering(false)
+      setSlot(null)
+    }
     viewRef.current = next
     sessionIdRef.current = next.board.sessionId
     setView(next)
@@ -87,11 +102,12 @@ export default function IndexPage() {
 
   /** keepFeedback：本地已经给过同样的判定结果，服务端题面回来时不再重播提示。 */
   const apply = useCallback(
-    (next: LandingView, options: { keepFeedback?: boolean; hint?: boolean } = {}) => {
+    (next: LandingView, options: { keepFeedback?: boolean } = {}) => {
       if (next.notice?.kind === 'missing') clearSessionId()
       if (next.board.sessionId) saveSessionId(next.board.sessionId)
       showView(next)
-      if (next.notice || !options.keepFeedback) setFeedback(feedbackOf(next, options.hint))
+      setNeedsRetry(false)
+      if (next.notice || !options.keepFeedback) setFeedback(feedbackOf(next))
       setLoadError(false)
     },
     [showView, setFeedback],
@@ -109,9 +125,10 @@ export default function IndexPage() {
     [apply],
   )
 
-  useLoad(() => {
-    const fromCard = typeof router.params.sessionId === 'string' ? decodeURIComponent(router.params.sessionId) : ''
-    void load(fromCard || loadSessionId())
+  useLoad((query) => {
+    const fromCard = query?.sessionId ?? router.params.sessionId
+    const daily = query?.daily ?? router.params.daily
+    void load(daily === '1' ? null : fromCard || loadSessionId())
   })
 
   /** 排队的提交全部落地后，用服务端题面校准本地题面。 */
@@ -131,13 +148,12 @@ export default function IndexPage() {
     } catch (error) {
       console.error('[landing] sync load failed', error)
       if (version !== versionRef.current || pendingRef.current > 0) return
-      setSettling(false)
-      setFeedback({ kind: 'error', text: '结果暂时没同步上，继续猜就好' })
+      setNeedsRetry(true)
+      setFeedback({ kind: 'error', text: '结果没同步上，点这里重试' })
       return
     }
     // 等待期间又猜了新字：这次结果已过时，交给下一次同步。
     if (version !== versionRef.current || pendingRef.current > 0) return
-    setSettling(false)
     apply(next, { keepFeedback: !failure })
     if (failure instanceof SessionMissingError) {
       setFeedback({ kind: 'info', text: '上一局没找到，先玩今天的歌' })
@@ -149,11 +165,11 @@ export default function IndexPage() {
 
   /** 把一次猜字排进提交队列；按顺序提交，首猜建局得到的 sessionId 供后面的提交使用。 */
   const enqueueGuess = useCallback(
-    (value: string) => {
+    (index: number, choiceSetId: string) => {
       pendingRef.current += 1
       queueRef.current = queueRef.current.then(async () => {
         try {
-          const sessionId = await sendGuess(sessionIdRef.current, value)
+          const sessionId = await sendGuess(sessionIdRef.current, index, choiceSetId)
           sessionIdRef.current = sessionId
           saveSessionId(sessionId)
         } catch (error) {
@@ -169,17 +185,19 @@ export default function IndexPage() {
 
   /** 提示、揭晓、再来一首：等排队的猜字提交完，再走服务端，成功后刷新题面。 */
   const run = useCallback(
-    async (action: () => Promise<string>, options: { hint?: boolean } = {}) => {
+    async (action: () => Promise<string>) => {
       if (busyRef.current) return
       busyRef.current = true
       setBusy(true)
       try {
         await queueRef.current
         const sessionId = await action()
+        sessionIdRef.current = sessionId
         saveSessionId(sessionId)
-        apply(await fetchBoard(sessionId), { hint: options.hint })
+        await load(sessionId)
       } catch (error) {
         if (error instanceof InputRejectedError) {
+          await load(sessionIdRef.current)
           setFeedback({ kind: 'info', text: error.message })
         } else if (error instanceof SessionMissingError) {
           clearSessionId()
@@ -209,37 +227,63 @@ export default function IndexPage() {
   const playing = board?.status === 'playing'
 
   /** 猜字：本地当场判定并更新题面，提交排进后台队列。 */
-  const handleGuess = useCallback(() => {
+  const handleGuess = useCallback((index: number) => {
     const current = viewRef.current
-    if (!current || current.board.status !== 'playing' || settling || busyRef.current) return
-    const value = text.trim()
-    const checked = checkGuess(value, current.board.knownChars)
-    if ('error' in checked) return setFeedback({ kind: 'info', text: checked.error })
-    const outcome = judgeLocally(current.board, checked.chars)
-    setText('')
+    if (!current || current.board.status !== 'playing' || answering || busyRef.current) return
+    const outcome = judgeLocally(current.board, index)
+    if (!outcome) return
+    setConfirmGiveUp(false)
     setJumpTop(false)
-    if (!outcome) return setFeedback({ kind: 'info', text: `「${checked.ch}」猜过了，换一个字` })
     versionRef.current += 1
     const next = { ...current, board: outcome.board, notice: null }
     viewRef.current = next
     setView(next)
-    if (outcome.solved) {
-      setSettling(true)
-      setFeedback({ kind: 'success', text: '猜中歌名了！正在结算…' })
-    } else {
-      setFeedback({ kind: 'result', hits: outcome.hits, misses: outcome.misses })
-    }
-    enqueueGuess(checked.ch)
-  }, [text, settling, setFeedback, enqueueGuess])
+    setFeedback({ kind: 'result', hits: outcome.hits, misses: outcome.misses })
+    enqueueGuess(index, current.board.choiceSetId)
+  }, [answering, setFeedback, enqueueGuess])
+
+  const toggleAnswer = () => {
+    if (busyRef.current) return
+    setConfirmGiveUp(false)
+    setSlot(null)
+    if (feedback?.kind === 'info') setFeedback(null)
+    setAnswering(prev => !prev)
+  }
+
+  const unchanged = Boolean(board && submitted && board.answerCount > submitted.count &&
+    submitted.indices.join(',') === answer.join(','))
+
+  const selectSlot = (index: number) => {
+    if (busyRef.current || index >= answer.length) return
+    setSlot(prev => prev === index ? null : index)
+  }
+
+  const editAnswer = (index: number | null) => {
+    if (!board || busyRef.current) return
+    setSlot(null)
+    setAnswer(prev => {
+      if (index === null) return prev.slice(0, -1)
+      if (slot !== null) return prev.map((value, i) => i === slot ? index : value)
+      return prev.length < titleLength(board) ? [...prev, index] : prev
+    })
+  }
+
+  const submitAnswer = () => {
+    if (!board || !answering || unchanged || slot !== null || busyRef.current || answer.length !== titleLength(board)) return
+    setConfirmGiveUp(false)
+    setSubmitted({ indices: answer, count: board.answerCount })
+    void run(() => sendTitle(sessionIdRef.current, answer, board.choiceSetId, board.answerCount))
+  }
 
   const handleHint = useCallback(() => {
-    if (!board?.canHint || settling) return
+    if (!board?.canHint || busyRef.current || needsRetry) return
+    setConfirmGiveUp(false)
     setJumpTop(false)
-    void run(() => sendHint(sessionIdRef.current), { hint: true })
-  }, [board?.canHint, settling, run])
+    void run(() => sendHint(sessionIdRef.current))
+  }, [board?.canHint, needsRetry, run])
 
   const handleGiveUp = useCallback(() => {
-    if (!playing || settling) return
+    if (!playing || busyRef.current || needsRetry) return
     // 还没有对局（一次没猜、也没有排队中的提交）：没有可揭晓的局。
     if (!sessionIdRef.current && pendingRef.current === 0) {
       return setFeedback({ kind: 'info', text: '先猜一个字再揭晓吧' })
@@ -254,7 +298,7 @@ export default function IndexPage() {
       const sessionId = sessionIdRef.current
       return sessionId ? sendGiveUp(sessionId) : Promise.reject(new SessionMissingError())
     })
-  }, [playing, settling, confirmGiveUp, run, setFeedback])
+  }, [playing, needsRetry, confirmGiveUp, run, setFeedback])
 
   /** 按筛选条件换一首；条件下已经没有歌（题库改过）时清掉筛选。 */
   const startWith = useCallback(
@@ -308,13 +352,13 @@ export default function IndexPage() {
   )
 
   const handleApplyFilter = useCallback(() => {
-    if (busyRef.current || settling || !catalog || countMatches(catalog, draft) === 0) return
+    if (busyRef.current || !catalog || countMatches(catalog, draft) === 0) return
     saveFilter(draft)
     setFilter(draft)
     setShowFilter(false)
     setJumpTop(true)
     startWith(draft)
-  }, [catalog, draft, settling, startWith])
+  }, [catalog, draft, startWith])
 
   if (loadError) {
     return (
@@ -337,8 +381,10 @@ export default function IndexPage() {
     )
   }
 
-  // 歌名、歌手固定在顶部，只有歌词在中间滚动：键盘弹起时中间区域变矮，歌名始终可见。
-  const headLines = board.lines.filter((line) => line.role !== 'lyric')
+  // 歌名、歌手和字盘固定，只有中间的歌词滚动。
+  const headLines = board.lines.filter(line => line.role !== 'lyric').map(line =>
+    answering && line.role === 'title' ? draftTitle(board, answer) : line,
+  )
   const lyricLines = board.lines.filter((line) => line.role === 'lyric')
   const activeLabel = filterLabel(filter)
   const draftCount = catalog ? countMatches(catalog, draft) : 0
@@ -351,7 +397,7 @@ export default function IndexPage() {
         <View className="flex flex-col gap-2 py-3">
           <View className="flex flex-row items-baseline gap-2">
             <Text className="shrink-0 text-white font-semibold">{board.mode === 'daily' ? `今日一首 ${board.dateLabel}` : '随机一首'}</Text>
-            <Text className="min-w-0 flex-1 truncate text-xs text-white/60">{`猜了 ${board.guessCount} 次${view.solvedCountText ? ` · ${view.solvedCountText}` : ''}`}</Text>
+            <Text className="min-w-0 flex-1 truncate text-xs text-white/90">{`用了 ${board.guessCount} 步${view.solvedCountText ? ` · ${view.solvedCountText}` : ''}`}</Text>
           </View>
           <View className="flex flex-row items-center justify-between gap-2">
             {/* 筛选入口：同时显示当前题库范围 */}
@@ -366,7 +412,7 @@ export default function IndexPage() {
             {showFilter ? null : (
               <View className="flex shrink-0 flex-row gap-2">
                 {playing ? (
-                  <Text className={`text-sm px-3 py-1 rounded-full whitespace-nowrap bg-white/10 ${board.canHint && !busy ? 'text-white' : 'text-white/40'}`} onClick={handleHint}>
+                  <Text className={`text-sm px-3 py-1 rounded-full whitespace-nowrap bg-white/10 ${board.canHint && !busy && !needsRetry ? 'text-white' : 'text-white/40'}`} onClick={handleHint}>
                     {`提示 ${board.hintsLeft}`}
                   </Text>
                 ) : null}
@@ -383,7 +429,7 @@ export default function IndexPage() {
           </View>
         </View>
 
-        <LyricBoard lines={headLines} />
+        <LyricBoard lines={headLines} slot={slot} onSlot={answering ? selectSlot : undefined} />
       </View>
 
       {/* 一局结束时滚回顶部，让结果面板露出来；打开筛选时滚到筛选面板顶部 */}
@@ -403,20 +449,20 @@ export default function IndexPage() {
           {showRules ? (
             <View className="mb-3 rounded-lg bg-white/5 p-3">
               <Text className="text-sm text-white/80 leading-relaxed">
-                歌名、歌手和歌词都遮住了。每次猜一个字，猜中的字会在整首歌里全部亮起，猜错的字记在下方。歌名那一行全部亮起就算猜出。每局有 3 次免费提示，用一次算猜一次。点「筛选题库」可以只玩某位歌手、某个类型的歌。
+                点字找歌词和歌手线索，每局另有 3 次提示。随时点「去拼歌名」，按顺序选字，可重复点。答错后自动回到歌词，点「改歌名」就能选中某一格换字。找字和答题不限次数，只有拼对或主动揭晓才会结束。找字、提示和提交各算一步。
               </Text>
             </View>
           ) : null}
 
           {!playing && board.result ? (
-            <View className="mb-4 rounded-lg bg-white/5 p-4">
+            <View className="mb-4 rounded-lg bg-white/5 p-4 text-center">
               <Text className="block text-lg font-bold text-amber-200">{board.status === 'solved' ? '猜出来了！' : '答案揭晓'}</Text>
               <Text className="block text-white mt-1">{`《${board.result.title}》 ${board.result.artist}`}</Text>
               <Text className="block text-sm text-white/80 mt-1">
-                {board.status === 'solved' ? `用了 ${board.result.guessCount} 次` : `猜了 ${board.result.guessCount} 次后揭晓`}
+                {`共用 ${board.result.guessCount} 步`}
               </Text>
               {board.result.rankText ? <Text className="block text-sm text-cyan-300 mt-1">{board.result.rankText}</Text> : null}
-              <Text className="block mt-3 text-center rounded-lg bg-fuchsia-500 py-2 text-white" onClick={handleRandom}>
+              <Text className="block mt-3 text-center rounded-lg bg-pink-400 py-2 font-bold text-purple-950" onClick={handleRandom}>
                 {busy ? '换歌中…' : activeLabel ? `再来一首 · ${activeLabel}` : '再来一首'}
               </Text>
               {feedback && (feedback.kind === 'info' || feedback.kind === 'error') ? (
@@ -464,13 +510,19 @@ export default function IndexPage() {
         </View>
       ) : playing ? (
         <GuessDock
-          value={text}
-          busy={busy}
-          locked={settling}
+          key={board.choiceSetId}
+          board={board}
+          locked={busy || needsRetry}
+          answer={answering ? answer : null}
+          slot={slot}
+          unchanged={unchanged}
+          onToggle={toggleAnswer}
+          onEdit={editAnswer}
+          onSubmit={submitAnswer}
           feedback={feedback}
           feedbackSeq={feedbackSeq}
-          onInput={setText}
-          onSubmit={handleGuess}
+          onPick={handleGuess}
+          onRetry={needsRetry ? () => void load(sessionIdRef.current) : undefined}
         />
       ) : null}
     </View>

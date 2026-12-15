@@ -22,7 +22,10 @@ export interface CatalogView {
 /** 写接口入参。字段来自客户端，全部按 unknown 校验。 */
 export interface ActionBody {
   sessionId?: unknown;
-  text?: unknown;
+  choiceIndex?: unknown;
+  choiceSetId?: unknown;
+  answerIndices?: unknown;
+  answerCount?: unknown;
   source?: unknown;
   /** 再来一首的筛选条件：{ artist?, type?, gender? }。 */
   filter?: unknown;

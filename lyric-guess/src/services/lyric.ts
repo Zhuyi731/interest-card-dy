@@ -12,6 +12,11 @@ export interface BoardView {
   sessionId: string | null
   /** 遮挡格字键的散列种子。 */
   keySeed: string
+  choices: string[]
+  answerChoices: string[]
+  answerCount: number
+  lastMatch: number | null
+  choiceSetId: string
   mode: 'daily' | 'random'
   dateLabel: string
   status: 'playing' | 'solved' | 'given_up'
@@ -23,7 +28,7 @@ export interface BoardView {
   knownChars: string[]
   revealedCount: number
   totalCount: number
-  lastGuess: { hits: { ch: string; count: number }[]; misses: string[] } | null
+  lastGuess: { hits: { ch: string; count: number }[]; misses: string[]; hint?: true } | null
   result: { title: string; artist: string; guessCount: number; rankText: string } | null
 }
 export interface Notice {
@@ -88,7 +93,8 @@ export async function fetchBoard(sessionId?: string | null): Promise<LandingView
   const failure = classify(res)
   if (failure) throw failure
   const body = res.data as LandingView | undefined
-  if (!body?.board || !Array.isArray(body.board.lines)) throw new Error('取题失败')
+  if (!body?.board || !Array.isArray(body.board.lines) || !Array.isArray(body.board.choices) || !Array.isArray(body.board.answerChoices) ||
+      (body.board.status === 'playing' && (!body.board.choiceSetId || !body.board.choices.length))) throw new Error('取题失败')
   return body
 }
 
@@ -105,8 +111,10 @@ async function postAction(path: string, data: Record<string, unknown>): Promise<
   return body.sessionId
 }
 
-export const sendGuess = (sessionId: string | null, text: string) =>
-  postAction('guess', sessionId ? { sessionId, text } : { text })
+export const sendGuess = (sessionId: string | null, choiceIndex: number, choiceSetId: string) =>
+  postAction('guess', { sessionId, choiceIndex, choiceSetId })
+export const sendTitle = (sessionId: string | null, answerIndices: number[], choiceSetId: string, answerCount: number) =>
+  postAction('guess', { sessionId, answerIndices, choiceSetId, answerCount })
 export const sendHint = (sessionId: string | null) => postAction('hint', sessionId ? { sessionId } : {})
 export const sendGiveUp = (sessionId: string) => postAction('give-up', { sessionId })
 /** 再来一首：按筛选条件抽歌；afterSessionId 是上一局，服务端会尽量避开同一首。 */

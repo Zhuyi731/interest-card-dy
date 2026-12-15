@@ -4,7 +4,7 @@
 import type { CardView } from '../lyrics/lyric.types';
 
 export interface CardData {
-  contractVersion: 'lyric-guess/1';
+  contractVersion: 'lyric-guess/4';
   views: CardView;
   meta: { source: string };
 }

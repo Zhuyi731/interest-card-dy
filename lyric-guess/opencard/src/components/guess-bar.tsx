@@ -1,19 +1,25 @@
 import { useState } from 'react'
-import { View, Text, Input } from '@tarojs/components'
+import { View, Text } from '@tarojs/components'
+import type { BoardView } from '../../card-data/types'
+import { cluePage, titleLength } from '@/lib/local-judge'
+
+const PAGE_SIZE = 8
 
 export type Feedback =
   | { kind: 'result'; hits: { ch: string; count: number }[]; misses: string[]; hint?: boolean }
   | { kind: 'info' | 'error' | 'success'; text: string }
 
 interface GuessBarProps {
-  value: string
-  busy: boolean
-  /** 本地已判定、正在等服务端结算（猜出歌名后）：禁止继续输入。 */
+  board: BoardView
+  answer: number[] | null
+  slot: number | null
+  unchanged: boolean
+  onEdit: (index: number | null) => void
+  onSubmit: () => void
+  onToggle: () => void
   locked: boolean
   feedback: Feedback | null
-  wrongChars: string[]
-  onInput: (value: string) => void
-  onSubmit: () => void
+  onPick: (index: number) => void
   onFeedbackTap: () => void
 }
 
@@ -29,7 +35,7 @@ function ResultChips({ feedback }: { feedback: Extract<Feedback, { kind: 'result
           <Text className="chip-text chip-text--hit">{`${hit.ch} ×${hit.count}`}</Text>
         </View>
       ))}
-      {misses.length > 0 ? <Text className="feedback-label feedback-label--miss">歌里没有</Text> : null}
+      {misses.length > 0 ? <Text className="feedback-label feedback-label--miss">没找到</Text> : null}
       {misses.map((ch) => (
         <View key={`miss-${ch}`} className="chip chip--miss">
           <Text className="chip-text chip-text--miss">{ch}</Text>
@@ -39,57 +45,87 @@ function ResultChips({ feedback }: { feedback: Extract<Feedback, { kind: 'result
   )
 }
 
-function FeedbackLine({ feedback, wrongChars }: { feedback: Feedback | null; wrongChars: string[] }) {
-  if (!feedback) {
-    if (wrongChars.length === 0) return <Text className="feedback-text feedback-text--muted">每次猜一个字</Text>
-    return <Text className="feedback-text feedback-text--muted">{`猜错过：${wrongChars.slice(-8).join(' ')}`}</Text>
-  }
+function FeedbackLine({ feedback }: { feedback: Feedback | null }) {
+  if (!feedback) return <Text className="feedback-text feedback-text--info">点字找歌词线索</Text>
   if (feedback.kind === 'result') return <ResultChips feedback={feedback} />
   return <Text className={`feedback-text feedback-text--${feedback.kind}`}>{feedback.text}</Text>
 }
 
-export function GuessBar({
-  value,
-  busy,
-  locked,
-  feedback,
-  wrongChars,
-  onInput,
-  onSubmit,
-  onFeedbackTap,
-}: GuessBarProps) {
-  const disabled = busy || locked
-  // 点输入框所在区域时由程序请求聚焦：真机上原生点击偶尔传不到输入框，用 focus 属性兜底。
-  const [focusRequested, setFocusRequested] = useState(false)
+export function GuessBar({ board, answer, slot, unchanged, locked, feedback, onPick, onEdit, onToggle, onSubmit, onFeedbackTap }: GuessBarProps) {
+  const [requestedPage, setPage] = useState(0)
+  const page = cluePage(board, requestedPage, PAGE_SIZE)
+  const pages = Math.ceil(board.choices.length / PAGE_SIZE)
+  const start = page * PAGE_SIZE
+  if (answer !== null) {
+    const ready = answer.length === titleLength(board) && !unchanged && slot === null
+    const message = feedback && feedback.kind !== 'result' ? feedback.text : ''
+    const prompt = slot !== null ? `选字替换第 ${slot + 1} 格`
+      : unchanged ? `${board.lastMatch === null ? '刚刚猜过' : `对了 ${board.lastMatch} 个位置`}，点歌名改字`
+      : ready ? '可提交，点歌名格改字' : '按顺序选字，可重复点'
+    return (
+      <View className="guess-bar">
+        <View className="answer-info" onClick={onFeedbackTap}>
+          <Text className={`feedback-text ${message || (unchanged && slot === null) ? 'feedback-text--error' : 'feedback-text--info'}`}>
+            {message || prompt}
+          </Text>
+          <Text className="answer-left">答错可再猜</Text>
+        </View>
+        {[0, 8].map(startIndex => (
+          <View key={startIndex} className="guess-row answer-row">
+            {board.answerChoices.slice(startIndex, startIndex + 8).map((ch, offset) => (
+              <View
+                key={ch}
+                className={`guess-key answer-key ${answer.includes(startIndex + offset) ? 'answer-key--used' : 'guess-key--ready'}`}
+                onClick={() => { if (!locked) onEdit(startIndex + offset) }}
+              >
+                <Text className="guess-letter">{ch.toUpperCase()}</Text>
+              </View>
+            ))}
+          </View>
+        ))}
+        <View className="guess-row">
+          <View className="answer-action" onClick={onToggle}>
+            <Text className="answer-action-text">看线索</Text>
+          </View>
+          <View className={`answer-action${answer.length ? '' : ' answer-dim'}`} onClick={() => { if (!locked) onEdit(null) }}>
+            <Text className="answer-action-text">退格</Text>
+          </View>
+          <View className={`answer-action answer-main${ready && !locked ? '' : ' answer-dim'}`} onClick={onSubmit}>
+            <Text className="answer-main-text">{locked ? '请稍等' : '提交'}</Text>
+          </View>
+        </View>
+      </View>
+    )
+  }
   return (
     <View className="guess-bar">
-      <View className="guess-feedback" onClick={onFeedbackTap}>
-        <FeedbackLine feedback={feedback} wrongChars={wrongChars} />
+      <View className="guess-controls">
+        <View className="guess-feedback" onClick={onFeedbackTap}>
+          <FeedbackLine feedback={feedback} />
+        </View>
+        {pages > 1 ? (
+          <View className="guess-next" onClick={() => setPage((page + 1) % pages)}>
+            <Text className="guess-next-text">{`换一批 ${page + 1}/${pages}`}</Text>
+          </View>
+        ) : null}
+        <View className="guess-next answer-main" onClick={onToggle}>
+          <Text className="answer-main-text">{unchanged ? '改歌名' : '去拼歌名'}</Text>
+        </View>
       </View>
       <View className="guess-row">
-        <View
-          className="guess-input-box"
-          onClick={() => setFocusRequested(true)}
-        >
-        <Input
-          className="guess-input"
-          value={value}
-          type="text"
-          maxlength={40}
-          placeholder="输入一个字"
-          placeholderStyle="color: rgba(255,255,255,0.45); font-size: 14px"
-          confirmType="send"
-          confirmHold
-          holdKeyboard
-          focus={focusRequested}
-          onBlur={() => setFocusRequested(false)}
-          onInput={(event) => onInput(event.detail.value)}
-          onConfirm={onSubmit}
-        />
-        </View>
-        <View className={`guess-button${disabled ? ' guess-button--busy' : ''}`} onClick={onSubmit}>
-          <Text className="guess-button-text">{busy ? '稍等' : '猜'}</Text>
-        </View>
+        {board.choices.slice(start, start + PAGE_SIZE).map((ch, offset) => {
+          const known = board.knownChars.includes(ch)
+          const state = !known ? 'ready' : board.wrongChars.includes(ch) ? 'miss' : 'hit'
+          return (
+            <View
+              key={ch}
+              className={`guess-key guess-key--${state}`}
+              onClick={() => { if (!locked && !known) onPick(start + offset) }}
+            >
+              <Text className={`guess-letter guess-letter--${state}`}>{ch.toUpperCase()}</Text>
+            </View>
+          )
+        })}
       </View>
     </View>
   )

@@ -7,6 +7,7 @@ import {
   LyricInputError,
   applyGuess,
   applyHint,
+  applyTitle,
   beijingDateKey,
   buildBoard,
   cellKey,
@@ -187,16 +188,18 @@ describe('applyGuess', () => {
     assert.throws(() => applyGuess(state, '风'), (e: unknown) => e instanceof LyricInputError && e.message === '这个字猜过了');
     assert.throws(() => applyGuess(startState(['边']), '边'), LyricInputError);
   });
-  test('歌名全部揭开即猜出', () => {
+  test('哪怕找齐了所有歌名字，也不能点字通关', () => {
     const half = guessEach(startState(), '月光');
     assert.equal(half.status, 'playing');
-    assert.equal(applyGuess(half, '海').status, 'solved');
+    const next = applyGuess(half, '海');
+    assert.equal(next.status, 'playing');
+    assert.ok(buildBoard(next, META).lines[0].cells.every(cell => cell.t === 'h' && !cell.k));
   });
   test('一次输入多个字被拒绝', () => {
     assert.throws(() => applyGuess(startState(), '月光海'), /每次只能猜一个字/);
   });
   test('结束后不能再猜', () => {
-    assert.throws(() => applyGuess(guessEach(startState(), '月光海'), '风'), GameOverError);
+    assert.throws(() => applyGuess(solve(), '风'), GameOverError);
   });
 });
 
@@ -216,7 +219,7 @@ describe('applyHint', () => {
   test('没有可提示的字时报错', () => {
     const state: GameState = {
       song: { id: 'x', title: '月光', artist: '甲', lines: ['月光月光', '光月'] },
-      initialChars: [],
+      initialChars: ['月', '光'],
       actions: [],
       status: 'playing',
     };
@@ -233,10 +236,16 @@ describe('giveUp', () => {
   });
 });
 
+function solve(): GameState {
+  const state = guessEach(startState(), '风雪');
+  const board = buildBoard(state, META);
+  return applyTitle(state, META, [...'月光海'].map(ch => board.answerChoices.indexOf(ch)), board.choiceSetId, 0);
+}
+
 describe('buildBoard', () => {
   test('进行中：未知字遮住、标点原样、已知字揭开、最近一次标 fresh', () => {
     const board = buildBoard(applyGuess(startState(['边']), '风'), META);
-    assert.deepEqual(board.lines[0], { role: 'title', cells: [hid('月'), hid('光'), hid('海')] });
+    assert.deepEqual(board.lines[0], { role: 'title', cells: Array(3).fill({ t: 'h', k: '' }) });
     assert.deepEqual(board.lines[2].cells, [
       hid('海'),
       { t: 'c', ch: '边' },
@@ -267,14 +276,15 @@ describe('buildBoard', () => {
     assert.notEqual(cellKey('s-1', '海'), cellKey('s-2', '海'));
     const opening = buildBoard(startState(), { ...META, sessionId: null });
     assert.equal(opening.keySeed, 'daily:2026-12-08');
-    assert.deepEqual(opening.lines[0].cells[0], { t: 'h', k: cellKey('daily:2026-12-08', '月') });
+    assert.deepEqual(opening.lines[0].cells[0], { t: 'h', k: '' });
+    assert.deepEqual(opening.lines[2].cells[0], { t: 'h', k: cellKey('daily:2026-12-08', '海') });
   });
   test('字母揭开后保留原大小写', () => {
     const board = buildBoard(applyGuess(startState(), 'h'), META);
     assert.deepEqual(board.lines[6].cells[0], { t: 'c', ch: 'H', fresh: true });
   });
   test('猜出后整首揭开并给出排名文案', () => {
-    const board: BoardView = buildBoard(guessEach(startState(), '月光海'), { ...META, rank: { type: 'ordinal', value: 3 } });
+    const board: BoardView = buildBoard(solve(), { ...META, rank: { type: 'ordinal', value: 3 } });
     assert.ok(board.lines.every((line) => line.cells.every((cell) => cell.t !== 'h')));
     assert.equal(board.revealedCount, board.totalCount);
     assert.deepEqual(board.result, { title: '月光海', artist: '林小舟', guessCount: 3, rankText: '你是今天第 3 个猜出的' });
@@ -351,7 +361,7 @@ describe('评审补充：规则钉子', () => {
   test('还有提示次数但没有候选字时 canHint 为 false', () => {
     const state: GameState = {
       song: { id: 'x', title: '月光', artist: '甲', lines: ['月光月光', '光月'] },
-      initialChars: [],
+      initialChars: ['月', '光'],
       actions: [],
       status: 'playing',
     };
@@ -359,11 +369,11 @@ describe('评审补充：规则钉子', () => {
     assert.equal(board.canHint, false);
     assert.equal(board.hintsLeft, 3);
   });
-  test('猜出时制胜那一次的字标 fresh', () => {
-    const board = buildBoard(guessEach(startState(), '月光海'), META);
+  test('拼对时整行歌名一起亮起', () => {
+    const board = buildBoard(solve(), META);
     assert.deepEqual(board.lines[0].cells, [
-      { t: 'c', ch: '月' },
-      { t: 'c', ch: '光' },
+      { t: 'c', ch: '月', fresh: true },
+      { t: 'c', ch: '光', fresh: true },
       { t: 'c', ch: '海', fresh: true },
     ]);
   });

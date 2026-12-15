@@ -1,10 +1,12 @@
 import { HttpException, Injectable } from '@nestjs/common';
+import { QUESTION_BANK } from '../quiz/question-bank';
+import { PAPER_SIZE } from '../quiz/quiz-engine';
 import { QuizService } from '../quiz/quiz.service';
 import type { CardData, CoverView } from './card-data.types';
 
 const COVER_VIEW: CoverView = {
   subtitle: '十题定功名',
-  rule: '共 10 题 · 答对盖章 · 交卷揭榜',
+  rule: `题库 ${QUESTION_BANK.length} 道 · 每局抽 ${PAPER_SIZE} 道 · 答对盖章`,
   startLabel: '开考',
 };
 
@@ -17,11 +19,11 @@ export class CardDataService {
    * 带 sessionId 时按唯一键读一行成绩，限时 1.5 秒。
    */
   async buildCardData(_openId?: string, _delegateToken?: string, sessionId?: string): Promise<CardData> {
-    const paper = this.quiz.newPaper();
+    const paper = { ...this.quiz.newPaper('card'), bankSize: QUESTION_BANK.length };
     const result = sessionId ? await this.quiz.getCardResult(sessionId) : null;
     return {
       contractVersion: 'history-quiz/1',
-      displayMode: result ? 'result' : 'cover',
+      displayMode: result ? 'result' : 'question',
       views: { cover: COVER_VIEW, paper, result },
       meta: { source: 'history-quiz' },
     };

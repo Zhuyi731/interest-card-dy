@@ -89,7 +89,10 @@ function toActions(value: unknown): Action[] {
   const parsed = parseJson(value);
   if (!Array.isArray(parsed)) throw new SessionRowError('对局 JSON 字段格式错误');
   return parsed.map((item: unknown) => {
-    const record = item as { type?: unknown; chars?: unknown };
+    const record = item as { type?: unknown; chars?: unknown; matched?: unknown };
+    if (record?.type === 'answer' && typeof record.matched === 'number' && Number.isInteger(record.matched)) {
+      return { type: 'answer', chars: [], matched: record.matched };
+    }
     if ((record.type !== 'guess' && record.type !== 'hint') || !Array.isArray(record.chars)) {
       throw new SessionRowError('对局 JSON 字段格式错误');
     }

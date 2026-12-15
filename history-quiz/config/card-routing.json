@@ -6,5 +6,9 @@
       "/api/dy_card/data"
     ],
     "serviceDomain": "open"
+  },
+  "serverArtifacts": {
+    "serverFileEmpty": false,
+    "closedDomainServerFileEmpty": true
   }
 }

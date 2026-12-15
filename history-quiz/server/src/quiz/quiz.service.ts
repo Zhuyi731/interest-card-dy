@@ -6,6 +6,7 @@ import {
   QuizInputError,
   TITLE_TIERS,
   computeRank,
+  drawCardPaper,
   drawPaper,
   indexBank,
   rankText,
@@ -64,10 +65,11 @@ export class QuizService implements OnModuleInit {
     drawPaper(QUESTION_BANK);
   }
 
-  newPaper(): PaperPayload {
+  newPaper(source: 'card' | 'landing' = 'landing'): PaperPayload {
+    const questions = source === 'card' ? drawCardPaper(QUESTION_BANK) : drawPaper(QUESTION_BANK);
     return {
       paperId: randomUUID(),
-      questions: drawPaper(QUESTION_BANK).map(toPublicQuestion),
+      questions: questions.map(toPublicQuestion),
       titleTiers: TITLE_TIERS.map((tier) => ({ ...tier })),
     };
   }

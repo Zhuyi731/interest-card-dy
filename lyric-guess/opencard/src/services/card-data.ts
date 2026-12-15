@@ -27,7 +27,9 @@ function parseCardDataPayload(raw: unknown): CardData | null {
   }
 
   const record = parsed as Record<string, unknown>
-  if (record.contractVersion === 'lyric-guess/1' && record.views && typeof record.views === 'object') {
+  const board = (record.views as CardData['views'] | undefined)?.board
+  if (record.contractVersion === 'lyric-guess/4' && board && Array.isArray(board.lines) && Array.isArray(board.answerChoices) &&
+      Array.isArray(board.choices) && (board.status !== 'playing' || (board.choices.length > 0 && board.choiceSetId))) {
     return parsed as CardData
   }
 

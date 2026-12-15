@@ -32,20 +32,25 @@
 }
 
 /*
- * KTV 字幕屏：与卡面同一张 9:16 背景图（上部霓虹包厢，下部纯色 #2C0424），按屏宽铺在页面顶部，下方用同色延展。
+ * KTV 字幕屏：与卡面同一张 9:16 背景图，按屏宽铺在页面顶部，下方用同色延展。
  * 顶部叠一层暗化渐变，保证状态栏、标题和歌名方块的对比度。
  */
 .ktv-page {
-  background-color: #2c0424;
+  background-color: #0d0526;
   background-image:
-    linear-gradient(180deg, rgba(20, 3, 18, 0.62) 0%, rgba(20, 3, 18, 0.35) 28%, rgba(44, 4, 36, 0) 46%),
-    url('https://lf-aihub.douyinpic.com/obj/developer/card_7717167146234170163_ext/imagex-q75/c00a79ce531c.png');
+    linear-gradient(180deg, rgba(13, 5, 38, 0.22) 0%, rgba(13, 5, 38, 0.56) 20%, rgba(13, 5, 38, 0) 46%),
+    url('https://lf-aihub.douyinpic.com/obj/developer/card_7717167146234170163_ext/cd32641610e4.png');
   background-size: 100% 100%, 100% auto;
   background-position: center top, center top;
   background-repeat: no-repeat, no-repeat;
 }
 
-/* 底部输入栏：深紫半透明，压在背景纯色区上。 */
+/* 底部字盘：深紫半透明，压在背景纯色区上。 */
 .ktv-dock {
-  background-color: rgba(30, 3, 25, 0.94);
+  background-color: rgba(23, 12, 46, 0.96);
+}
+
+.ktv-level {
+  background-color: #ff4fa3;
+  background-image: linear-gradient(180deg, #ffe27a, #ff4fa3);
 }

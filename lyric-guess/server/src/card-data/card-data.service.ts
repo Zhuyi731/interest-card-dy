@@ -9,7 +9,7 @@ export class CardDataService {
   /** 不带 sessionId 时不访问数据库；带 sessionId 时按唯一键读一行，限时 1.5 秒。 */
   async buildCardData(_openId?: string, _delegateToken?: string, sessionId?: string): Promise<CardData> {
     return {
-      contractVersion: 'lyric-guess/1',
+      contractVersion: 'lyric-guess/4',
       views: await this.lyric.getCardView(sessionId),
       meta: { source: 'lyric-guess' },
     };

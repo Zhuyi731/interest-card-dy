@@ -23,7 +23,7 @@ export interface TitleTier {
   title: string;
 }
 
-/** 封面态文案。 */
+/** 兼容仍在线的旧版兴趣卡。新版拿到试卷后直接答题。 */
 export interface CoverView {
   subtitle: string;
   rule: string;
@@ -33,6 +33,7 @@ export interface CoverView {
 /** 本局试卷：每次请求都新抽一局。 */
 export interface PaperView {
   paperId: string;
+  bankSize?: number;
   questions: CardQuestion[];
   titleTiers: TitleTier[];
 }

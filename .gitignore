@@ -19,6 +19,7 @@ opencard/.cache-inputs/
 
 # interest-card-cli 本地状态、预览二维码、截图（含会话信息）
 .dycard/
+lyric-guess/.precheck/
 
 # CLI 安装的平台 skill 副本（随 CLI 版本生成，不是项目代码）
 .agents/

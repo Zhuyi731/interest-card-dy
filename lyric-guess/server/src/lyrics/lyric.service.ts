@@ -2,14 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { SONGS } from './bank/songs';
 import {
-  GUESS_REPEAT_MESSAGE,
   LyricInputError,
-  applyGuess,
+  applyChoice,
+  applyTitle,
   applyHint,
   beijingDateKey,
   buildBoard,
   computeRank,
-  extractGuessChars,
   giveUp,
   matchesFilter,
   parseFilter,
@@ -47,8 +46,6 @@ const LANDING_SESSION_TIMEOUT_MS = 3000;
 const LANDING_COUNT_TIMEOUT_MS = 1500;
 /** 再来一首时查上一局用的是哪首歌（用来避开它）的限时；查不到就不避开。 */
 const PREVIOUS_SESSION_TIMEOUT_MS = 1000;
-/** guess 文本长度上限（远大于合法的 1 个字，只用来挡超长输入）。 */
-const MAX_GUESS_TEXT_LENGTH = 64;
 const USER_KEY_MAX_LENGTH = 128;
 
 const NOTICE_MISSING: Notice = { kind: 'missing', text: '上一局没找到，先玩今天的歌' };
@@ -236,17 +233,24 @@ export class LyricService implements OnModuleInit {
   }
 
   async guess(body: ActionBody, identity: Identity): Promise<ActionResponse> {
-    const text = typeof body.text === 'string' ? body.text : '';
-    if (text.length > MAX_GUESS_TEXT_LENGTH) throw new LyricInputError('每次只能猜一个字');
-    const { sessionId, create } = this.ensureSession(body.sessionId, identity, (today) => {
-      if (extractGuessChars(text, new Set(today.initialChars)).length === 0) {
-        throw new LyricInputError(GUESS_REPEAT_MESSAGE);
-      }
-    });
-    this.log('guess', body.source, identity);
+    const { choiceIndex, choiceSetId, answerIndices, answerCount } = body;
+    const answering = answerIndices !== undefined;
+    if (typeof body !== 'object' || 'text' in body || typeof choiceSetId !== 'string' ||
+        (answering ? choiceIndex !== undefined || !Array.isArray(answerIndices) : !Number.isInteger(choiceIndex))) {
+      throw new LyricInputError('请点选字盘上的字');
+    }
+    const { sessionId, create } = this.ensureSession(body.sessionId, identity);
+    this.log(answering ? 'answer' : 'guess', body.source, identity);
     await this.repository.mutate(
       sessionId,
-      (record) => toMutation(applyGuess(this.stateOf(record), text)),
+      (record) => {
+        if (record.puzzleDate !== this.today().dateKey) throw new LyricInputError('新的一天，换新歌了');
+        const meta = { ...record, dateKey: record.puzzleDate };
+        const state = this.stateOf(record);
+        return toMutation(answering
+          ? applyTitle(state, meta, answerIndices, choiceSetId, answerCount)
+          : applyChoice(state, meta, choiceIndex, choiceSetId));
+      },
       computeRank,
       create,
     );
@@ -254,7 +258,7 @@ export class LyricService implements OnModuleInit {
   }
 
   async hint(body: ActionBody, identity: Identity): Promise<ActionResponse> {
-    const { sessionId, create } = this.ensureSession(body.sessionId, identity, () => undefined);
+    const { sessionId, create } = this.ensureSession(body.sessionId, identity);
     this.log('hint', body.source, identity);
     await this.repository.mutate(
       sessionId,
@@ -317,15 +321,13 @@ export class LyricService implements OnModuleInit {
     return value;
   }
 
-  /** 有 sessionId 就校验后返回；没有就先做 precheck，再生成今日一首的新对局（由 mutate 在事务内插入）。 */
+  /** 无 sessionId 时由 mutate 在事务内创建今日对局，字盘校验失败时一并回滚。 */
   private ensureSession(
     value: unknown,
     identity: Identity,
-    precheck: (today: Today) => void,
   ): { sessionId: string; create?: NewSession } {
     if (value !== undefined && value !== null && value !== '') return { sessionId: this.requireSessionId(value) };
     const today = this.today();
-    precheck(today);
     const sessionId = randomUUID();
     return {
       sessionId,

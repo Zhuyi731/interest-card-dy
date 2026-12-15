@@ -1,10 +1,10 @@
 import type { BoardLine, Cell } from '../../card-data/types'
 
 /** 设计稿尺寸（px，与 index.css 一致）。运行时 px 会按屏宽缩放，所以行数要用实测行高换算。 */
-export const LYRIC_CELL_PX = 16
+export const LYRIC_CELL_PX = 18
 export const LYRIC_GAP_PX = 2
-export const LYRIC_ROW_GAP_PX = 3
-export const FALLBACK_PER_ROW = 16
+export const LYRIC_ROW_GAP_PX = 6
+export const FALLBACK_PER_ROW = 13
 export const FALLBACK_ROWS = 3
 
 export interface DisplayRow {
@@ -29,6 +29,13 @@ export function toDisplayRows(lines: BoardLine[], perRow: number): DisplayRow[] 
     })
   })
   return rows
+}
+
+/** 小卡不能滚动。如果新揭开的字全在首屏外，展示第一个命中位置附近的整行。 */
+export function visibleRows(rows: DisplayRow[], limit: number): DisplayRow[] {
+  const hit = rows.findIndex(row => row.cells.some(cell => cell.t === 'c' && cell.fresh))
+  const start = hit < limit ? 0 : Math.min(hit - Math.floor(limit / 2), rows.length - limit)
+  return rows.slice(start, start + limit)
 }
 
 export function fitCount(available: number, item: number, gap: number): number {

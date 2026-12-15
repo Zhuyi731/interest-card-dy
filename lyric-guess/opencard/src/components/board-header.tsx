@@ -17,7 +17,7 @@ export function BoardHeader({ board, busy, confirmGiveUp, onHint, onGiveUp, onOp
     <View className="board-header">
       <View className="header-info">
         <Text className="header-mode">{board.mode === 'daily' ? `今日 ${board.dateLabel}` : '随机一首'}</Text>
-        <Text className="header-count">{`猜了 ${board.guessCount} 次`}</Text>
+        <Text className="header-count">{`用了 ${board.guessCount} 步`}</Text>
       </View>
       <View className="header-actions">
         {playing ? (
@@ -30,9 +30,11 @@ export function BoardHeader({ board, busy, confirmGiveUp, onHint, onGiveUp, onOp
             <Text className="header-action-text">{confirmGiveUp ? '确认揭晓' : '揭晓'}</Text>
           </View>
         ) : null}
-        <View className="header-action" onClick={onOpenFull}>
-          <Text className="header-action-text">看整首</Text>
-        </View>
+        {playing ? (
+          <View className="header-action" onClick={onOpenFull}>
+            <Text className="header-action-text">看整首</Text>
+          </View>
+        ) : null}
       </View>
     </View>
   )

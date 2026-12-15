@@ -17,6 +17,11 @@ export interface BoardView {
   sessionId: string | null
   /** 遮挡格字键的散列种子。 */
   keySeed: string
+  choices: string[]
+  answerChoices: string[]
+  answerCount: number
+  lastMatch: number | null
+  choiceSetId: string
   mode: Mode
   dateLabel: string
   status: Status
@@ -28,7 +33,7 @@ export interface BoardView {
   knownChars: string[]
   revealedCount: number
   totalCount: number
-  lastGuess: { hits: { ch: string; count: number }[]; misses: string[] } | null
+  lastGuess: { hits: { ch: string; count: number }[]; misses: string[]; hint?: true } | null
   result: { title: string; artist: string; guessCount: number; rankText: string } | null
 }
 export interface Notice {
@@ -36,7 +41,7 @@ export interface Notice {
   text: string
 }
 export interface CardData {
-  contractVersion: 'lyric-guess/1'
+  contractVersion: 'lyric-guess/4'
   views: { board: BoardView; notice: Notice | null }
   meta: { source: string }
 }

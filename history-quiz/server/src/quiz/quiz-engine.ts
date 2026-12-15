@@ -229,6 +229,17 @@ export function drawPaper(bank: readonly Question[], random: () => number = Math
   throw new Error('题库不足以按规则抽出一张试卷');
 }
 
+/** 只调整卡面首题顺序，沿用同一张随机试卷和全部配额。 */
+export function drawCardPaper(bank: readonly Question[], random: () => number = Math.random): Question[] {
+  const paper = drawPaper(bank, random);
+  const short = paper.findIndex((q) => q.difficulty === 'easy' && charLength(q.stem) <= 20);
+  const first = short >= 0 ? short : paper.findIndex((q) => q.difficulty === 'easy');
+  if (first > 0) {
+    [paper[0], paper[first]] = [paper[first], paper[0]];
+  }
+  return paper;
+}
+
 /** 服务端重新判分。题号必须是题库中存在且不重复的 10 个，作答必须是 0–3 的整数。 */
 export function scorePaper(
   bankById: ReadonlyMap<string, Question>,

@@ -6,12 +6,10 @@ import {
   extractOpenCardLoadData,
   fetchCardData,
   resolveCardData,
-  type CardData,
   type OpenCardLoadData,
   type PaperView,
 } from '@/services/card-data'
 import { PaperConflictError, submitPaper } from '@/services/quiz'
-import { CoverPanel } from '@/components/cover-panel'
 import { QuestionPanel } from '@/components/question-panel'
 import { ResultPanel, type RankState } from '@/components/result-panel'
 import './index.css'
@@ -19,7 +17,7 @@ import './index.css'
 // APP_ID 由构建阶段注入，空值不预加载。
 const miniAppPreloadAppList = [APP_ID].filter((id) => id.length > 0)
 
-type Phase = 'loading' | 'error' | 'cover' | 'question' | 'result'
+type Phase = 'loading' | 'error' | 'question' | 'result'
 
 function pickTitle(paper: PaperView, score: number): string {
   const tier = paper.titleTiers.find((item) => score >= item.min && score <= item.max)
@@ -43,7 +41,6 @@ export default function IndexPage() {
   const miniAppShownRef = useRef(false)
   const miniAppPreloadAttemptedRef = useRef(false)
 
-  const [cardData, setCardData] = useState<CardData | null>(null)
   const [paper, setPaper] = useState<PaperView | null>(null)
   const [phase, setPhase] = useState<Phase>('loading')
   const [index, setIndex] = useState(0)
@@ -59,35 +56,29 @@ export default function IndexPage() {
     }
   }, [])
 
-  const resetRound = useCallback((nextPaper: PaperView) => {
+  const startRound = useCallback((nextPaper: PaperView | undefined) => {
+    if (!mountedRef.current) return
+    if (!nextPaper?.questions?.length) {
+      setPhase('error')
+      return
+    }
     roundRef.current = nextPaper.paperId
+    nextPaperRef.current = null
     setPaper(nextPaper)
     setIndex(0)
     setAnswers([])
     setSessionId(null)
     setRankText('')
     setRankState('pending')
+    setPhase('question')
   }, [])
-
-  const applyCardData = useCallback(
-    (data: CardData | null) => {
-      if (!mountedRef.current) return
-      if (!data) {
-        setPhase('error')
-        return
-      }
-      setCardData(data)
-      resetRound(data.views.paper)
-      setPhase('cover')
-    },
-    [resetRound],
-  )
 
   const bootstrapCardData = useCallback(async () => {
     const taro = taroRef.current
     if (!taro) return
-    applyCardData(await resolveCardData(taro, loadDataRef.current))
-  }, [applyCardData])
+    const data = await resolveCardData(taro, loadDataRef.current)
+    startRound(data?.views.paper)
+  }, [startRound])
 
   const tryBootstrapCardData = useCallback(() => {
     if (bootstrappedRef.current || !taroRef.current) return
@@ -132,23 +123,19 @@ export default function IndexPage() {
     tryPreloadMiniApps()
   })
 
-  /** 失败重试走网络，不复用初始化快照。 */
+  /** 重试和未预取到试卷的下一局都重新取题，不复用初始试卷。 */
   const handleReload = useCallback(async () => {
     const taro = taroRef.current
     if (!taro || busyRef.current) return
     busyRef.current = true
     try {
       setPhase('loading')
-      applyCardData(await fetchCardData(taro))
+      const data = await fetchCardData(taro)
+      startRound(data?.views.paper)
     } finally {
       busyRef.current = false
     }
-  }, [applyCardData])
-
-  const handleStart = useCallback(() => {
-    if (!paper) return
-    setPhase('question')
-  }, [paper])
+  }, [startRound])
 
   const handleChoose = useCallback(
     (optionIndex: number) => {
@@ -223,34 +210,16 @@ export default function IndexPage() {
     })
   }, [sessionId])
 
-  const handleRestart = useCallback(async () => {
+  const handleRestart = useCallback(() => {
     if (busyRef.current) return
     if (roundRef.current !== paper?.paperId) return
     const prepared = nextPaperRef.current
-    nextPaperRef.current = null
     if (prepared && prepared.paperId !== paper?.paperId) {
-      resetRound(prepared)
-      setPhase('question')
+      startRound(prepared)
       return
     }
-    const taro = taroRef.current
-    if (!taro) return
-    busyRef.current = true
-    try {
-      setPhase('loading')
-      const data = await fetchCardData(taro)
-      if (!mountedRef.current) return
-      if (!data) {
-        setPhase('error')
-        return
-      }
-      setCardData(data)
-      resetRound(data.views.paper)
-      setPhase('question')
-    } finally {
-      busyRef.current = false
-    }
-  }, [paper, resetRound])
+    void handleReload()
+  }, [paper, startRound, handleReload])
 
   const correctCount = paper ? countCorrect(paper, answers) : 0
   const question = paper?.questions[index]
@@ -270,13 +239,13 @@ export default function IndexPage() {
           </View>
         </View>
       ) : null}
-      {phase === 'cover' && cardData ? <CoverPanel cover={cardData.views.cover} onStart={handleStart} /> : null}
       {phase === 'question' && paper && question ? (
         <QuestionPanel
           key={question.id}
           question={question}
+          bankSize={paper.bankSize}
           index={index}
-          total={paper.questions.length}
+          marks={paper.questions.map((item, i) => answers[i] === undefined ? undefined : answers[i] === item.answerIndex)}
           correctCount={correctCount}
           chosen={answers[index]}
           onChoose={handleChoose}
